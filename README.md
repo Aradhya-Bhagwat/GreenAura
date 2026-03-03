@@ -1,87 +1,61 @@
-# 🌿 GreenAura — Connect With Nature, Mindfully
+# GreenAura 🌿
 
-GreenAura is a wellness app designed to help you build a deeper connection with nature through plant-based meditation, soothing sound therapy, and a visual diary of your growth journey.
+**GreenAura** is a wellness app designed for the **Swift Student Challenge**. It helps you build a deeper connection with yourself and nature through mindful practices, breathing exercises, and a visual diary of your journey.
 
-It blends human wellness with plant well-being — creating a shared space for calm, grounding, and mindful habits.
-
----
-
-## ✨ Features
-
-### 🪴 The Blend — Your Daily Flow
-A clean, minimal dashboard that guides your daily practice.
-
-Includes:
-- A weekly calendar highlighting completed sessions  
-- Upcoming scheduled sessions  
-- A “Start Session” mode that transforms your screen into a calm, distraction-free space  
-- Choice between:
-  - **Plant Engagement Session**
-  - **Meditation Session**
+The app is built to turn small moments of peace into a lasting habit, showing you how your "Aura" grows when you consistently take time to breathe and reconnect.
 
 ---
 
-## 🌱 Moments — Your Growth Story
-A visual timeline of your mindful journey, captured through plants.
+## ✨ Key Features
 
-Features:
-- Take before & after selfies with your plant  
-- View progress through a beautifully connected thread-like path  
-- Each session card displays:
-  - Date & time  
-  - Session duration  
-  - Screen-free minutes  
-  - Growth notes or reflections  
+### 🪴 The Blend (Your Dashboard)
+The Blend is the heart of the app. It’s where you manage your daily rhythm and see your progress at a glance.
+- **Aura Resonance:** A dynamic visual and percentage tracker that measures your consistency over the week. The more sessions you complete, the brighter your aura shines.
+- **Weekly Calendar:** A simple way to see your "attended" versus "skipped" days, keeping you motivated.
+- **Scheduled Sessions:** Plan your meditation for a specific time or set up a recurring daily flow.
 
-*Moments let you see your connection strengthen — with both yourself and your plant.*
+### 🧘 Mindful Practices
+Choose from five unique practices, each designed for a specific goal:
+- **Heartfulness:** A gentle journey into the heart for emotional clarity.
+- **Bio-Dialogue:** A unique way to connect with nature by interacting with plants.
+- **Brahmari:** Using "bee humming" vibrations to dissolve anxiety.
+- **Kapalbhati:** Energizing "fire breath" to clear mental fog.
+- **Anulom Vilom:** Balancing your energy through alternate nostril breathing.
 
----
+### 📸 Moments (Your Growth Story)
+Every session is an opportunity to capture how you feel.
+- **Before & After Glow:** Take a photo before you start and after you finish to see the visible change in your presence.
+- **The Branch Path:** Your memories are displayed on an organic, wooden branch visual that connects your past sessions into a beautiful timeline of growth.
 
-## 🎧 Sound Therapy
-A curated collection of soothing soundscapes for:
-- Human relaxation  
-- Plant-positive vibration therapy  
-
----
-
-## 🛠️ Tech (Coming Soon)
-This repository will later include:
-- iOS app code  
-- API integration  
-- Local storage logic for sessions, photos, and tracking  
-- Notifications and scheduling  
-
-> Currently contains prototype + design documentation.
+### 🌬️ Immersive Sessions
+When you start a session, the app transforms into a focused space:
+- **Breathing Visualizer:** Animated, glowing rings that guide your breath.
+- **Sound Therapy:** Calming background audio to help you stay in the zone.
+- **Haptic Feedback:** Gentle vibrations to guide the rhythm of your practice.
 
 ---
 
-## 🔗 Figma Prototype
+## 🛠️ Technical Details
 
-👉 **Live Prototype**  
-https://www.figma.com/proto/kP12tQhLam6HWDyVv3MAEx/GreenAura?node-id=0-1&t=ehlLQC8yG99Z8KYR-1
-
----
-
-## 📁 Repository Structure
-
-GreenAura/
-├── README.md
-└── prototype.md
+GreenAura is built entirely with **SwiftUI** and takes advantage of modern iOS features:
+- **Frameworks:** SwiftUI, AVFoundation (Audio), UserNotifications, and PhotosUI.
+- **Swift 6:** Developed with the latest Swift standards for safety and performance.
+- **Architecture:** Uses a clean, observable data model to handle session tracking and notification scheduling.
+- **Responsive Design:** Optimized for both **iPhone** and **iPad**, supporting various screen sizes and orientations.
 
 ---
 
-## 📱 Project By
-**Aradhya Bhagwat**
+## 🚀 How to Run
+
+1. Open the `GreenAura.swiftpm` folder in **Swift Playgrounds** (on iPad or Mac) or **Xcode**.
+2. Run the app on a device or simulator running **iOS 18.1 or later**.
+3. Complete the onboarding to start your journey.
+4. *Tip:* Try the **"Judge Session"** on the dashboard for a quick 30-second demo of the full flow.
 
 ---
 
-## 💚 About GreenAura
+## 💚 About the Project
 
-GreenAura exists to remind us that growth happens quietly —  
-in small moments, shared with nature.
+I created GreenAura to show that wellness isn't just about closing your eyes—it's about opening your heart to the world around you, especially the natural world. It’s a tool for anyone looking to find a bit of green in their daily grey.
 
-Every session is a step toward calm.  
-Every plant is a partner in your journey.
-
----
-
+**Developed by Aradhya Bhagwat**
