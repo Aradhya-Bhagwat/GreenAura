@@ -1,0 +1,77 @@
+# Xcode
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+*.xcscmblueprint
+xcuserdata/
+*.moved-aside
+*.xccheckout
+*.xcworkspacedata
+*.xcuserdatad
+.idea/
+.vscode/
+
+# Swift Package Manager
+/.build
+/Packages
+
+# SwiftPM build artifacts inside the package
+GreenAura.swiftpm/.build
+GreenAura.swiftpm/Package.resolved
+
+# SwiftPM-specific Xcode cache
+GreenAura.swiftpm/.swiftpm/xcode/xcuserdata/
+GreenAura.swiftpm/.swiftpm/DerivedData/
+
+# CocoaPods
+Pods/
+Podfile.lock
+
+# Carthage
+Carthage/Build/
+
+# fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+
+# Bundle artifacts
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.app
+
+# Playgrounds
+timeline.xctimeline
+playground.xcworkspace
+
+# macOS
+.AppleDouble
+.LSOverride
+
+# Thumbnails
+._*
+
+# Temporary files
+*.swp
+*~
+*.tmp
+*.temp
+
+# Logs
+*.log
+
+# User-specific files
+*.orig
+*.rej
+
+# Ignore Xcode project workspace scheme user state files
+xcshareddata/WorkspaceSettings.xcsettings
+
+# Ignore Swift package generated files
+*.swiftdeps
+
+# Ignore Xcode managed build settings
+*.xcconfig
