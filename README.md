@@ -4,7 +4,7 @@
 
 In a world that never stops scrolling, we often forget to just *be*. We lose touch with the natural world that sustains us, and in doing so, we lose a bit of ourselves. **GreenAura** was born to change that. It's not just another meditation app; it’s a digital bridge back to the earth. 
 
-Built for the **Swift Student Challenge**, GreenAura is a space where your wellness and the well-being of the nature around you become one. When you breathe, your aura grows. When you slow down, your connection to life deepens.
+Originally built for the **Swift Student Challenge**, GreenAura is a space where your wellness and the well-being of the nature around you become one. When you breathe, your aura grows. When you slow down, your connection to life deepens.
 
 ---
 
@@ -59,7 +59,7 @@ You can open GreenAura in two ways:
 - **In Swift Playgrounds:** Simply tap the "Play" button.
 
 ### 4. The "Judge Session" Shortcut
-If you’re reviewing this for the Swift Student Challenge, I’ve included a **"Judge Session"** on the main dashboard. It’s a 30-second immersive demo designed to show you the full flow of the app—from breathing to the "After Glow" moment—in a single, beautiful experience.
+I’ve included a **"Judge Session"** on the main dashboard (originally designed for the Swift Student Challenge judges). It’s a 30-second immersive demo designed to show you the full flow of the app—from breathing to the "After Glow" moment—in a single, beautiful experience.
 
 ---
 
@@ -80,8 +80,7 @@ GreenAura.swiftpm/
 
 I built GreenAura because I realized that even as a developer, I was spending too much time looking at pixels and not enough time looking at the trees outside my window. This app is my way of using technology to help us step away from technology.
 
-I hope GreenAura helps you find your "Green Aura"—that quiet, powerful energy we all have when we’re truly connected to the world.
+Although I didn't win the Swift Student Challenge, this project remains very close to my heart. I hope GreenAura helps you find your "Green Aura"—that quiet, powerful energy we all have when we’re truly connected to the world.
 
 **With gratitude,**  
-**Aradhya Bhagwat**  
-*Swift Student Challenge Applicant*
+**Aradhya Bhagwat**
