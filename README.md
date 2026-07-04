@@ -16,7 +16,7 @@ Your dashboard isn't just a list of tasks; it’s a reflection of your inner pea
 - **The Weekly Rhythm:** A simple calendar that doesn't just track "success," but celebrates your journey. Every green dot is a moment you chose yourself over the noise.
 
 ### 🧘 Ancient Wisdom, Modern Design
-We’ve curated five specific practices designed to ground you:
+I’ve curated five specific practices designed to ground you:
 - **Bio-Dialogue:** Have you ever truly *listened* to a plant? This practice encourages you to sit, touch, and breathe with a living plant, lowering your cortisol through pure connection.
 - **Brahmari (The Humming Bee):** Use the power of your own voice to create healing vibrations that quiet the mind.
 - **Kapalbhati & Anulom Vilom:** Traditional yogic breathing refined for a modern, focused experience.
