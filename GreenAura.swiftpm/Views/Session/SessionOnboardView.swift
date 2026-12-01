@@ -1,97 +1,204 @@
+import SwiftData
 import SwiftUI
-import PhotosUI
 
 @MainActor
 struct SessionOnboardView: View {
-    @Environment(\.dismiss) var dismiss
-    @Binding var isCompleted: Bool 
-    var onDismiss: (() -> Void)? = nil
-    var gender: String = "Prefer Not to Say"
-    var sessionTitle: String = ""
-    
-    var startPercentage: Double = 0.0
-    var endPercentage: Double = 1.0
-    
-    @State private var selectedPractice: Practice? = Practice.find(byName: suggestedPractices.first ?? "")
-    @State private var durationIndex: Double = 0 
+    @Query private var profiles: [UserProfile]
+
+    let initialPractice: Practice?
+    let routine: ScheduledRoutine?
+    var onCancel: () -> Void
+    var onStart: (_ practice: Practice, _ durationMinutes: Int, _ beforeImage: UIImage?, _ preMood: MoodState?, _ soundscapeEnabled: Bool) -> Void
+
+    @State private var selectedPractice: Practice = allPractices[0]
+    @State private var selectedDuration: Int = 5
+    @State private var soundscapeEnabled: Bool = true
     @State private var addPhotos: Bool = false
-    @State private var showSessionStart = false
     @State private var showPhotoOptions = false
-    @State private var showCamera = false
-    @State private var showGallery = false
     @State private var beforeImage: UIImage?
-    
-    let durations = [0.5, 5.0, 10.0, 15.0, 30.0]
-    
+    @State private var preMood: MoodState?
+
+    private var profile: UserProfile? { profiles.first }
+    private var ageGroup: AgeGroup { profile?.ageGroup ?? .adult }
+    private var eligiblePractices: [Practice] { AgeSafetyPolicy.eligiblePractices(for: ageGroup) }
+    private var allowedDurations: [Int] { AgeSafetyPolicy.allowedDurations(for: ageGroup) }
+
     var body: some View {
-        VStack(spacing: 30) {
+        VStack(spacing: 20) {
             HStack {
-                Button(action: { dismiss() }) {
-                    Image(systemName: "chevron.left").padding(12).background(Color.gray.opacity(0.1)).clipShape(Circle())
-                }.foregroundColor(.black)
+                Button(action: onCancel) {
+                    Image(systemName: "chevron.left")
+                        .padding(12)
+                        .background(AuraTheme.subtleSurface)
+                        .clipShape(Circle())
+                }
+                .foregroundStyle(.primary)
+                .accessibilityLabel("Close session setup")
+
                 Spacer()
-            }.padding(.horizontal)
-            
-            Text("Session Settings").font(.title2.bold())
-            
-            VStack(spacing: 20) {
-                // Practice Selection
-                HStack {
-                    Text("Select Practice").font(.headline)
-                    Spacer()
-                    Picker("", selection: $selectedPractice) {
-                        ForEach(suggestedPractices, id: \.self) { name in
-                            if let p = Practice.find(byName: name) { Text(p.name).tag(p as Practice?) }
-                        }
-                    }.pickerStyle(.menu)
-                }
-                .padding().background(Color.gray.opacity(0.05)).cornerRadius(15)
-                
-                // Duration Selection
-                VStack(alignment: .leading, spacing: 15) {
+
+                Text("Prepare Your Pause")
+                    .font(.headline)
+
+                Spacer()
+
+                Spacer().frame(width: 40)
+            }
+            .padding(.horizontal)
+
+            ScrollView {
+                VStack(spacing: 16) {
+                    // Practice Selection
                     HStack {
-                        Text("Duration").font(.headline)
+                        Text("Practice")
+                            .font(.headline)
                         Spacer()
-                        Text(durations[Int(durationIndex)] == 0.5 ? "30 Sec (Demo)" : "\(Int(durations[Int(durationIndex)])) Mins")
-                            .font(.subheadline.bold()).foregroundColor(.green)
+                        Picker("Practice", selection: $selectedPractice) {
+                            ForEach(eligiblePractices) { practice in
+                                Text(practice.name).tag(practice)
+                            }
+                        }
+                        .pickerStyle(.menu)
                     }
-                    Slider(value: $durationIndex, in: 0...4, step: 1).accentColor(.green)
-                }
-                .padding().background(Color.gray.opacity(0.05)).cornerRadius(15)
-                
-                // Photo Option
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle("Capture Moments", isOn: $addPhotos).font(.headline)
-                    if addPhotos {
-                        Button(action: { showPhotoOptions = true }) {
-                            HStack {
-                                Image(systemName: "photo.on.rectangle.angled")
-                                Text(beforeImage == nil ? "Select 'Before' Photo" : "Photo Selected ✅")
-                            }.font(.subheadline).foregroundColor(.green)
+                    .padding()
+                    .background(AuraTheme.cardBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+
+                    // Duration Selection
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Duration")
+                                .font(.headline)
+                            Spacer()
+                            Text("\(selectedDuration) Mins")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(AuraTheme.primaryGreen)
+                        }
+
+                        HStack(spacing: 8) {
+                            ForEach(allowedDurations, id: \.self) { mins in
+                                let isSelected = selectedDuration == mins
+                                Button {
+                                    selectedDuration = mins
+                                } label: {
+                                    Text("\(mins)m")
+                                        .font(.subheadline.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
+                                        .foregroundStyle(isSelected ? .white : .primary)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
+                    .padding()
+                    .background(AuraTheme.cardBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+
+                    // Soundscape option
+                    Toggle("Forest Soundscape Audio", isOn: $soundscapeEnabled)
+                        .font(.headline)
+                        .tint(AuraTheme.primaryGreen)
+                        .padding()
+                        .background(AuraTheme.cardBackground)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+
+                    // Pre-session mood check-in (optional)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("How are you arriving today? (Optional)")
+                            .font(.subheadline.weight(.semibold))
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(MoodState.allCases) { mood in
+                                    let isSelected = preMood == mood
+                                    Button {
+                                        preMood = isSelected ? nil : mood
+                                    } label: {
+                                        Text("\(mood.emoji) \(mood.title)")
+                                            .font(.caption.weight(.medium))
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
+                                            .foregroundStyle(isSelected ? .white : .primary)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    .padding()
+                    .background(AuraTheme.cardBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+
+                    // Photo Option
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Capture Before & After Moments", isOn: $addPhotos)
+                            .font(.headline)
+                            .tint(AuraTheme.primaryGreen)
+
+                        if addPhotos {
+                            Button {
+                                showPhotoOptions = true
+                            } label: {
+                                HStack {
+                                    Image(systemName: "photo.on.rectangle.angled")
+                                    Text(beforeImage == nil ? "Select 'Before' Photo" : "Before Photo Ready ✓")
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(AuraTheme.primaryGreen)
+                            }
+                        }
+                    }
+                    .padding()
+                    .background(AuraTheme.cardBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
                 }
-                .padding().background(Color.gray.opacity(0.05)).cornerRadius(15)
-            }.padding(.horizontal)
-            
-            Spacer()
-            
-            Button(action: { showSessionStart = true }) {
-                Text("Start Session").font(.headline.bold()).foregroundColor(.white)
-                    .frame(maxWidth: .infinity).padding().background(Color.green).cornerRadius(25)
-            }.padding(.horizontal, 40).padding(.bottom)
+                .padding(.horizontal)
+            }
+
+            Button {
+                onStart(selectedPractice, selectedDuration, beforeImage, preMood, soundscapeEnabled)
+            } label: {
+                Text("Start Session")
+                    .font(.headline.bold())
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(AuraTheme.deepCTA)
+                    .clipShape(RoundedRectangle(cornerRadius: AuraTheme.buttonCornerRadius))
+            }
+            .padding(.horizontal, 36)
+            .padding(.bottom, 16)
         }
-        .confirmationDialog("Choose Photo Source", isPresented: $showPhotoOptions, titleVisibility: .visible) {
-            Button("Camera") { showCamera = true }
-            Button("Photo Library") { showGallery = true }
-            Button("Cancel", role: .cancel) { }
-        }
-        .sheet(isPresented: $showCamera) { ImagePicker(image: $beforeImage, sourceType: .camera) }
-        .sheet(isPresented: $showGallery) { ImagePicker(image: $beforeImage, sourceType: .photoLibrary) }
-        .fullScreenCover(isPresented: $showSessionStart) {
-            if let practice = selectedPractice {
-                SessionStartView(practice: practice, duration: durations[Int(durationIndex)], beforeImage: beforeImage, isCompleted: $isCompleted, onDismiss: { onDismiss?(); dismiss() }, gender: gender, sessionTitle: sessionTitle, startPercentage: startPercentage, endPercentage: endPercentage)
+        .padding(.top, 12)
+        .background(AuraTheme.background.ignoresSafeArea())
+        .onAppear {
+            if let initialPractice, eligiblePractices.contains(initialPractice) {
+                selectedPractice = initialPractice
+            } else if let first = eligiblePractices.first {
+                selectedPractice = first
+            }
+
+            if let routine, allowedDurations.contains(routine.durationMinutes) {
+                selectedDuration = routine.durationMinutes
+            } else {
+                selectedDuration = allowedDurations.first ?? 5
             }
         }
+        .onChange(of: addPhotos) { _, enabled in
+            if !enabled {
+                beforeImage = nil
+            }
+        }
+        .photoSourcePicker(isPresented: $showPhotoOptions, image: $beforeImage)
     }
 }

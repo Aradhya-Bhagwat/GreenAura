@@ -1,53 +1,182 @@
+import SwiftData
 import SwiftUI
 
-// Allows users to schedule new meditation sessions
+@MainActor
 struct PlanFlowView: View {
-    @Environment(\.dismiss) var dismiss
-    @State private var scheduleType: ScheduleType = .oneTime
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(NotificationManager.self) private var notificationManager
+    @Query private var profiles: [UserProfile]
+
+    @State private var scheduleType: ScheduleType = .repetitive
     @State private var selectedDate = Date()
-    @State private var selectedDays: Set<Int> = []
-    
-    let days = ["S", "M", "T", "W", "T", "F", "S"]
-    var onConfirm: (ScheduledSession) -> Void
+    @State private var selectedDays: Set<Int> = [2, 4, 6] // Mon, Wed, Fri default
+    @State private var selectedPractice: Practice = allPractices[0]
+    @State private var durationMinutes: Int = 5
+    @State private var customTitle: String = ""
+    @State private var validationError: String?
+
+    private let days = ["S", "M", "T", "W", "T", "F", "S"]
+    private var ageGroup: AgeGroup { profiles.first?.ageGroup ?? .adult }
+
+    private var eligiblePractices: [Practice] {
+        allPractices.filter { !(ageGroup == .child && $0.requiresTeenOrAdult) }
+    }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                Color(UIColor.secondarySystemBackground).ignoresSafeArea()
-                
-                VStack(spacing: 25) {
-                    Picker("", selection: $scheduleType) {
+            ScrollView {
+                VStack(spacing: 20) {
+                    Picker("Schedule Type", selection: $scheduleType) {
                         Text("One Time").tag(ScheduleType.oneTime)
                         Text("Repetitive").tag(ScheduleType.repetitive)
-                    }.pickerStyle(.segmented).padding(.horizontal)
+                    }
+                    .pickerStyle(.segmented)
 
-                    VStack {
-                        if scheduleType == .oneTime {
-                            // Date and time picker for one-time sessions
-                            DatePicker("Select Date and Time", selection: $selectedDate, in: Date()...).datePickerStyle(.wheel).labelsHidden()
-                        } else {
-                            // Time and weekday selection for repetitive sessions
-                            DatePicker("Select Time", selection: $selectedDate, in: Date()..., displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden()
-                            
-                            HStack(spacing: 12) {
-                                ForEach(1...7, id: \.self) { index in
-                                    Text(days[index-1]).font(.system(size: 14, weight: .bold)).frame(width: 35, height: 35).background(selectedDays.contains(index) ? Color.green : Color.white).foregroundColor(selectedDays.contains(index) ? .white : .primary).clipShape(Circle()).shadow(color: .black.opacity(0.05), radius: 2).onTapGesture { if selectedDays.contains(index) { selectedDays.remove(index) } else { selectedDays.insert(index) } }
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Routine Details")
+                            .font(.headline)
+
+                        TextField("Session Title (optional)", text: $customTitle)
+                            .textFieldStyle(.roundedBorder)
+
+                        LabeledContent("Practice") {
+                            Picker("Practice", selection: $selectedPractice) {
+                                ForEach(eligiblePractices) { practice in
+                                    Text(practice.name).tag(practice)
                                 }
-                            }.padding(.top)
+                            }
+                            .pickerStyle(.menu)
                         }
-                    }.padding().background(Color.white).cornerRadius(20).padding(.horizontal)
-                    
-                    Button(action: {
-                        let title = scheduleType == .oneTime ? "One-time Ritual" : "Daily Flow"
-                        let newSession = ScheduledSession(title: title, type: scheduleType, date: selectedDate, repeatDays: selectedDays)
-                        NotificationManager.shared.scheduleNotifications(for: newSession)
-                        onConfirm(newSession)
-                        dismiss()
-                    }) {
-                        Text("Confirm Schedule").font(.headline).foregroundColor(.white).frame(maxWidth: .infinity).padding().background(Color.green).cornerRadius(15)
-                    }.padding(.horizontal).padding(.bottom, 5)
+
+                        LabeledContent("Duration") {
+                            Picker("Duration", selection: $durationMinutes) {
+                                ForEach([3, 5, 10, 15, 20], id: \.self) { mins in
+                                    Text("\(mins) min").tag(mins)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                        }
+                    }
+                    .padding()
+                    .background(AuraTheme.cardBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+
+                    VStack(spacing: 14) {
+                        if scheduleType == .oneTime {
+                            DatePicker(
+                                "Select Date and Time",
+                                selection: $selectedDate,
+                                in: Date()...
+                            )
+                            .datePickerStyle(.wheel)
+                            .labelsHidden()
+                        } else {
+                            DatePicker(
+                                "Select Time",
+                                selection: $selectedDate,
+                                displayedComponents: .hourAndMinute
+                            )
+                            .datePickerStyle(.wheel)
+                            .labelsHidden()
+
+                            VStack(spacing: 8) {
+                                Text("Repeat on")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.secondary)
+
+                                HStack(spacing: 10) {
+                                    ForEach(1...7, id: \.self) { index in
+                                        let isSelected = selectedDays.contains(index)
+                                        Button {
+                                            if isSelected {
+                                                selectedDays.remove(index)
+                                            } else {
+                                                selectedDays.insert(index)
+                                            }
+                                            validationError = nil
+                                        } label: {
+                                            Text(days[index - 1])
+                                                .font(.system(size: 14, weight: .bold))
+                                                .frame(width: 36, height: 36)
+                                                .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
+                                                .foregroundStyle(isSelected ? .white : .primary)
+                                                .clipShape(Circle())
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("Repeat weekday \(index)")
+                                    }
+                                }
+                            }
+                            .padding(.top, 6)
+                        }
+                    }
+                    .padding()
+                    .background(AuraTheme.cardBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+
+                    if let validationError {
+                        Text(validationError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+
+                    Button {
+                        saveRoutine()
+                    } label: {
+                        Text("Confirm Schedule")
+                            .font(.headline.bold())
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(AuraTheme.deepCTA)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
                 }
-            }.navigationTitle("Plan your Flow").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+                .padding()
+            }
+            .background(AuraTheme.background.ignoresSafeArea())
+            .navigationTitle("Plan Your Flow")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
         }
+        .onAppear {
+            if let first = eligiblePractices.first {
+                selectedPractice = first
+            }
+        }
+    }
+
+    private func saveRoutine() {
+        if scheduleType == .repetitive && selectedDays.isEmpty {
+            validationError = "Please select at least one day for a repeating routine."
+            return
+        }
+
+        let trimmedTitle = customTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = trimmedTitle.isEmpty ? "\(selectedPractice.name) Flow" : trimmedTitle
+
+        let routine = ScheduledRoutine(
+            title: title,
+            practiceId: selectedPractice.id,
+            scheduleType: scheduleType,
+            scheduledDate: selectedDate,
+            repeatWeekdays: scheduleType == .repetitive ? Array(selectedDays).sorted() : [],
+            durationMinutes: durationMinutes
+        )
+
+        modelContext.insert(routine)
+        try? modelContext.save()
+
+        if profiles.first?.notificationsEnabled ?? true {
+            notificationManager.scheduleNotifications(for: routine)
+        }
+        dismiss()
     }
 }

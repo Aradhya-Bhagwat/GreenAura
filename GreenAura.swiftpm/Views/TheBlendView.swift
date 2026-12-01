@@ -1,256 +1,463 @@
+import SwiftData
 import SwiftUI
 
-// Main dashboard for the app, managing sessions and aura visuals
+private struct SessionLaunchRequest: Identifiable {
+    let id = UUID()
+    let practice: Practice?
+    let routine: ScheduledRoutine?
+}
+
 @MainActor
 struct TheBlendView: View {
-    @State private var progress = SessionProgress()
-    @State private var showSessionOnboard = false
+    @Environment(\.modelContext) private var modelContext
+    @Environment(NotificationManager.self) private var notificationManager
+    @Environment(ImageStorageService.self) private var imageStorage
+
+    @Query private var profiles: [UserProfile]
+    @Query(sort: \QuestionnaireSnapshot.completedAt, order: .reverse) private var snapshots: [QuestionnaireSnapshot]
+    @Query(sort: \ScheduledRoutine.scheduledDate) private var routines: [ScheduledRoutine]
+    @Query(sort: \SessionRecord.startedAt, order: .reverse) private var sessionRecords: [SessionRecord]
+
+    @State private var viewModel = DashboardViewModel()
     @State private var showPlanFlow = false
-    @State private var lastRefresh = Date()
-    let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
-    
-    // Default session for the judge to test immediately
-    @State private var scheduledSessions: [ScheduledSession] = [
-        ScheduledSession(title: "Judge Session", type: .oneTime, date: Date(), repeatDays: [])
-    ]
-    
-    @State private var selectedSessionIndex: Int? = nil
+    @State private var showQuickBreath = false
     @State private var isProfileEditPresented = false
-    @State private var profileName: String = "Judge Reviewer"
-    @State private var profileEmail: String = "judge@apple.com"
-    @State private var profileGender: String = "Prefer Not to Say"
-    @State private var profilePhoto: Image = Image(systemName: "person.crop.circle.fill")
-    
-    private var auraPercentage: Double { calculateAuraPercentage() }
-    
-    // Dynamic motivation based on aura resonance level
-    private var auraMotivation: String {
-        let pct = auraPercentage
-        if pct >= 1.0 { return "Transcendent Harmony: You are one with the Earth. ✨" }
-        if pct >= 0.8 { return "Luminous Spirit: Your aura is shining bright. 🌟" }
-        if pct >= 0.6 { return "Flowing Vitality: The energy of the wild is yours. 🌊" }
-        if pct >= 0.4 { return "Deepening Roots: You're finding your steady ground. 🪵" }
-        if pct >= 0.2 { return "Gentle Awakening: Your spirit is starting to stir. 🌱" }
-        return "Your journey begins with a single breath. 🌬️"
-    }
-
+    @State private var showRetakeQuestionnaire = false
     @State private var showAuraInfo = false
+    @State private var launchRequest: SessionLaunchRequest?
 
-    // Logic to calculate aura resonance based on weekly consistency
-    func calculateAuraPercentage(includeSessionIndex: Int? = nil) -> Double {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let weekDates = fetchCurrentWeek()
-        
-        var totalScheduledCount = 0
-        var totalAttendedCount = 0
-        
-        for date in weekDates {
-            let isToday = calendar.isDate(date, inSameDayAs: today)
-            for (index, session) in scheduledSessions.enumerated() {
-                if let _ = session.status(for: date) {
-                    totalScheduledCount += 1
-                    let dateStr = date.format("yyyy-MM-dd")
-                    let wasAttended = session.attendedDates.contains(dateStr)
-                    let isTargetMatch = (includeSessionIndex != nil && isToday && index == includeSessionIndex)
-                    if wasAttended || isTargetMatch { totalAttendedCount += 1 }
-                }
-            }
-        }
-        guard totalScheduledCount > 0 else { return 0 }
-        return Double(totalAttendedCount) / Double(totalScheduledCount)
-    }
+    private var profile: UserProfile? { profiles.first }
+    private var ageGroup: AgeGroup { profile?.ageGroup ?? .adult }
+    private var gender: GenderOption { profile?.gender ?? .preferNotToSay }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 30) {
-                    // Header with profile access
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text("The Blend").font(.system(size: 34, weight: .bold))
-                            Text("Your Daily Flow").foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        Button(action: { isProfileEditPresented = true }) {
-                            profilePhoto.resizable().scaledToFill().frame(width: 45, height: 45).clipShape(Circle()).overlay(Circle().stroke(Color.gray.opacity(0.2), lineWidth: 1))
-                        }
-                    }.padding(.horizontal).padding(.top, 20)
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                let now = context.date
+                let auraPercentage = viewModel.calculateAuraPercentage(routines: routines, referenceDate: now)
+                let rankedPractices = viewModel.recommendations(
+                    profile: profile,
+                    snapshot: snapshots.first,
+                    records: sessionRecords,
+                    now: now
+                )
+                let insights = viewModel.insightsSummary(from: sessionRecords, ageGroup: ageGroup)
 
-                    // Weekly calendar tracker
-                    HStack(spacing: 8) {
-                        ForEach(fetchCurrentWeek(), id: \.self) { date in CalendarDay(date: date, status: getStatusForDate(date)) }
-                    }.padding(.horizontal)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        headerSection(now: now)
 
-                    // Aura Visualizer
-                    VStack(spacing: 20) {
-                        HStack {
-                            Text("My Aura").font(.headline)
-                            Button(action: { showAuraInfo = true }) { Image(systemName: "info.circle").foregroundColor(.green).font(.subheadline) }
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                        
-                        ZStack {
-                            let glow = auraPercentage
-                            Circle()
-                                .fill(Color.green.opacity(0.2 + (glow * 0.4)))
-                                .frame(width: 200).blur(radius: 20 + (CGFloat(glow) * 20)).scaleEffect(0.8 + (glow * 0.4)).opacity(0.4 + (glow * 0.6))
-                                .animation(.easeInOut(duration: 2).repeatForever(autoreverses: true), value: glow)
-                            Image(profileGender == "Female" ? "female" : "male").resizable().scaledToFit().frame(width: 140)
-                        }.frame(height: 180)
-                        
-                        VStack(spacing: 12) {
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.gray.opacity(0.1)).frame(height: 10)
-                                Capsule().fill(LinearGradient(colors: [.green, .mint], startPoint: .leading, endPoint: .trailing)).frame(width: max(0, (UIScreen.main.bounds.width - 60) * auraPercentage), height: 10)
+                        if let topRecommendation = rankedPractices.first {
+                            todaysMeditationCard(recommended: topRecommendation)
+                        }
+
+                        quickActionRow(now: now)
+
+                        WeeklyRhythmStrip(
+                            weekDates: viewModel.fetchCurrentWeek(from: now),
+                            statusProvider: { date in
+                                viewModel.getStatusForDate(date, routines: routines, now: now)
                             }
-                            Text("\(Int(auraPercentage * 100))% Resonance Level").font(.system(.caption, design: .rounded).bold()).foregroundColor(.green)
-                        }.padding(.horizontal)
-                        
-                        Text(auraMotivation).font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity)
-                    }.padding(.horizontal)
+                        )
 
-                    // Scheduled Sessions List
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack {
-                            Text("My Sessions").font(.headline)
-                            Spacer()
-                            Button(action: { showPlanFlow = true }) { Image(systemName: "plus.circle.fill").font(.title2).foregroundColor(.green) }
-                        }.padding(.horizontal).padding(.bottom, 10)
+                        AuraVisualizerCard(
+                            gender: gender,
+                            auraPercentage: auraPercentage,
+                            motivationText: viewModel.auraMotivation(for: auraPercentage, ageGroup: ageGroup),
+                            onInfoTap: { showAuraInfo = true }
+                        )
 
-                        List {
-                            ForEach(scheduledSessions) { session in
-                                SessionRow(title: session.title, time: session.date.format("h:mm a"), days: session.type == .repetitive ? session.formattedDays : nil, isLive: session.isWithinBuffer, startAction: { 
-                                    if let index = scheduledSessions.firstIndex(where: { $0.id == session.id }) {
-                                        selectedSessionIndex = index
-                                        showSessionOnboard = true 
-                                    }
-                                })
-                                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)).listRowBackground(Color.clear).listRowSeparator(.hidden)
-                            }.onDelete { scheduledSessions.remove(atOffsets: $0) }
-                        }.listStyle(.plain).frame(height: CGFloat(max(scheduledSessions.count, 1) * 95))
+                        myPlanSection(now: now)
+
+                        recommendedActivitiesSection(ranked: rankedPractices)
+
+                        PersonalInsightsCard(insights: insights)
+
+                        Spacer(minLength: 32)
                     }
-
-                    // Discover Practices
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Suggested Practices").font(.headline).padding(.horizontal)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 15) {
-                                ForEach(suggestedPractices, id: \.self) { name in
-                                    if let practice = Practice.find(byName: name) {
-                                        NavigationLink(destination: PracticeDetailView(practice: practice)) { PracticeCard(practice: practice) }.buttonStyle(PlainButtonStyle())
-                                    }
-                                }
-                            }.padding(.horizontal)
-                        }
-                    }
-                    Spacer(minLength: 40)
                 }
-            }.background(Color(red: 0.98, green: 0.99, blue: 0.98))
+                .background(AuraTheme.background.ignoresSafeArea())
+            }
         }
-        .sheet(isPresented: $showPlanFlow) { PlanFlowView { session in withAnimation { scheduledSessions.append(session) } } }
-        .fullScreenCover(isPresented: $showSessionOnboard) {
-            let currentTitle = selectedSessionIndex != nil ? scheduledSessions[selectedSessionIndex!].title : ""
-            let startPct = calculateAuraPercentage()
-            let endPct = (currentTitle == "Judge Session") ? 1.0 : calculateAuraPercentage(includeSessionIndex: selectedSessionIndex)
-            
-            SessionOnboardView(
-                isCompleted: Binding(
-                    get: { progress.isTodayCompleted },
-                    set: { newValue in
-                        if newValue, let index = selectedSessionIndex {
-                            scheduledSessions[index].attendedDates.insert(Date().format("yyyy-MM-dd"))
-                            progress.isTodayCompleted = true
-                        }
-                    }
-                ),
-                onDismiss: {
-                    if let index = selectedSessionIndex {
-                        scheduledSessions[index].dismissedDates.insert(Date().format("yyyy-MM-dd"))
-                    }
-                },
-                gender: profileGender,
-                sessionTitle: currentTitle,
+        .sheet(isPresented: $showPlanFlow) {
+            PlanFlowView()
+        }
+        .sheet(isPresented: $isProfileEditPresented) {
+            if let profile {
+                ProfileEditView(profile: profile) {
+                    showRetakeQuestionnaire = true
+                }
+            }
+        }
+        .sheet(isPresented: $showRetakeQuestionnaire) {
+            if let profile {
+                QuestionnaireFlowView(
+                    profile: profile,
+                    existingSnapshot: snapshots.first,
+                    isPresentedAsSheet: true
+                )
+            }
+        }
+        .fullScreenCover(isPresented: $showQuickBreath) {
+            QuickBreathingSheet(
+                ageGroup: ageGroup,
+                reduceMotionPreference: profile?.reduceMotionEnabled ?? false
+            )
+        }
+        .fullScreenCover(item: $launchRequest) { request in
+            let now = Date()
+            let startPct = viewModel.calculateAuraPercentage(routines: routines, referenceDate: now)
+            let endPct = viewModel.calculateAuraPercentage(
+                routines: routines,
+                referenceDate: now,
+                includingRoutineID: request.routine?.id
+            )
+            SessionCoordinatorView(
+                initialPractice: request.practice ?? request.routine?.practice,
+                routine: request.routine,
                 startPercentage: startPct,
                 endPercentage: endPct
             )
         }
-        .onReceive(timer) { _ in lastRefresh = Date() }
         .onAppear {
             Task {
-                let granted = await NotificationManager.shared.requestPermission()
-                if granted {
-                    for session in scheduledSessions { NotificationManager.shared.scheduleNotifications(for: session) }
+                if profile?.notificationsEnabled ?? true {
+                    let granted = await notificationManager.requestPermission()
+                    if granted {
+                        notificationManager.rescheduleAll(routines: routines)
+                    }
                 }
             }
         }
-        .alert("Aura Calculation", isPresented: $showAuraInfo) { Button("Got it", role: .cancel) { } } message: {
-            Text("Your Aura Resonance Level is calculated based on your consistency over the current week. It measures the ratio of attended sessions against your total scheduled practices to reflect your spiritual growth.")
+        .alert("Aura Calculation", isPresented: $showAuraInfo) {
+            Button("Got it", role: .cancel) {}
+        } message: {
+            Text("Your Aura Resonance reflects your weekly consistency—comparing completed sessions against your planned sessions for this week.")
         }
-        .sheet(isPresented: $isProfileEditPresented) {
-            ProfileEditView(isPresented: $isProfileEditPresented, profileName: $profileName, profileEmail: $profileEmail, profileGender: $profileGender, profilePhoto: $profilePhoto)
-        }
     }
-    
-    // Helper to get all dates for the current week
-    func fetchCurrentWeek() -> [Date] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let dayOfWeek = calendar.component(.weekday, from: today)
-        guard let sunday = calendar.date(byAdding: .day, value: 1 - dayOfWeek, to: today) else { return [] }
-        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: sunday) }
-    }
-    
-    // Returns the combined status of all sessions for a specific date
-    func getStatusForDate(_ date: Date) -> SessionStatus? {
-        var statuses: [SessionStatus] = []
-        for session in scheduledSessions { if let status = session.status(for: date) { statuses.append(status) } }
-        if statuses.contains(.skipped) { return .skipped }
-        if !statuses.isEmpty && statuses.allSatisfy({ $0 == .attended }) { return .attended }
-        if !statuses.isEmpty { return .scheduled }
-        return nil
-    }
-}
 
-// Visual row for a scheduled session
-struct SessionRow: View {
-    let title: String
-    let time: String
-    let days: String?
-    let isLive: Bool
-    var startAction: (() -> Void)? = nil
-    
-    var body: some View {
+    private func headerSection(now: Date) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline).bold()
-                HStack(spacing: 5) {
-                    Text(time).foregroundColor(.green)
-                    if let days = days { Text("• \(days)").foregroundColor(.secondary) }
-                }.font(.caption)
+                Text("The Blend")
+                    .font(.system(size: 34, weight: .bold))
+                Text(viewModel.personalizedGreeting(for: profile, now: now))
+                    .foregroundStyle(.secondary)
             }
+
             Spacer()
-            if isLive {
-                Button("Start") { startAction?() }
-                    .font(.caption.bold()).padding(.horizontal, 15).padding(.vertical, 8)
-                    .background(Color.green).foregroundColor(.white).cornerRadius(20)
-            } else {
-                Text("Upcoming").font(.caption).foregroundColor(.secondary).padding(8).background(Color.gray.opacity(0.1)).cornerRadius(10)
+
+            Button {
+                isProfileEditPresented = true
+            } label: {
+                avatarView
+                    .frame(width: 46, height: 46)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(AuraTheme.borderSubtle, lineWidth: 1))
             }
-        }.padding().background(.ultraThinMaterial).cornerRadius(15)
+            .accessibilityLabel("Edit profile and settings")
+        }
+        .padding(.horizontal)
+        .padding(.top, 20)
+    }
+
+    @ViewBuilder
+    private var avatarView: some View {
+        if let avatar = imageStorage.loadImage(named: profile?.avatarFilename) {
+            Image(uiImage: avatar)
+                .resizable()
+                .scaledToFill()
+        } else {
+            Image(systemName: "person.crop.circle.fill")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(AuraTheme.primaryGreen.opacity(0.75))
+        }
+    }
+
+    private func todaysMeditationCard(recommended: RecommendedPractice) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Today's Meditation", systemImage: "sparkles")
+                    .font(.caption.bold())
+                    .foregroundStyle(AuraTheme.primaryGreen)
+                Spacer()
+                Text("\(recommended.recommendedDurationMinutes) min")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(AuraTheme.primaryGreen.opacity(0.14))
+                    .foregroundStyle(AuraTheme.primaryGreen)
+                    .clipShape(Capsule())
+            }
+
+            HStack(spacing: 14) {
+                Image(recommended.practice.imageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 68, height: 68)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(recommended.practice.name)
+                        .font(.title3.bold())
+                    Text(recommended.explanationSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+            }
+
+            Button {
+                launchRequest = SessionLaunchRequest(practice: recommended.practice, routine: nil)
+            } label: {
+                Label("Begin Today's Session", systemImage: "play.fill")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(AuraTheme.deepCTA)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+        }
+        .padding()
+        .background(AuraTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: AuraTheme.cardCornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: AuraTheme.cardCornerRadius).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+        .padding(.horizontal)
+    }
+
+    private func quickActionRow(now: Date) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                showQuickBreath = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "wind")
+                        .font(.title3)
+                        .foregroundStyle(AuraTheme.primaryGreen)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Quick Breath")
+                            .font(.subheadline.bold())
+                        Text("1-min calm reset")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(14)
+                .background(AuraTheme.cardBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Next Reminder", systemImage: "bell.fill")
+                    .font(.caption2.bold())
+                    .foregroundStyle(AuraTheme.primaryGreen)
+
+                if let next = viewModel.nextUpcomingRoutine(from: routines, now: now) {
+                    Text("\(next.practice?.name ?? next.title)")
+                        .font(.subheadline.bold())
+                        .lineLimit(1)
+                    Text(next.scheduledDate.shortTimeString)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("No reminders set")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    Text("Tap + in My Plan")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(AuraTheme.cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+        }
+        .padding(.horizontal)
+    }
+
+    private func myPlanSection(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("My Plan")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    showPlanFlow = true
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(AuraTheme.primaryGreen)
+                }
+                .accessibilityLabel("Add scheduled routine")
+            }
+            .padding(.horizontal)
+
+            if routines.isEmpty {
+                VStack(spacing: 10) {
+                    Text("Your plan is open")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Add a custom routine or refresh your questionnaire in Profile to generate a weekly schedule.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(AuraTheme.cardBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+                .padding(.horizontal)
+            } else {
+                List {
+                    ForEach(routines) { routine in
+                        let todayStatus = routine.status(for: now, now: now)
+                        let isLive = routine.isWithinRecommendedWindow(now: now)
+                        SessionRow(
+                            title: routine.title,
+                            practiceName: routine.practice?.name ?? "Meditation",
+                            time: routine.scheduledDate.shortTimeString,
+                            days: routine.scheduleType == .repetitive ? routine.formattedDays : nil,
+                            todayStatus: todayStatus,
+                            isRecommendedNow: isLive
+                        ) {
+                            launchRequest = SessionLaunchRequest(practice: routine.practice, routine: routine)
+                        }
+                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    }
+                    .onDelete(perform: deleteRoutines)
+                }
+                .listStyle(.plain)
+                .scrollDisabled(true)
+                .frame(height: CGFloat(routines.count * 90))
+            }
+        }
+    }
+
+    private func recommendedActivitiesSection(ranked: [RecommendedPractice]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Recommended Activities")
+                .font(.headline)
+                .padding(.horizontal)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 15) {
+                    ForEach(ranked) { item in
+                        NavigationLink(
+                            destination: PracticeDetailView(
+                                practice: item.practice,
+                                recommendationReason: item.explanationSummary
+                            )
+                        ) {
+                            PracticeCard(
+                                practice: item.practice,
+                                reasonBadge: item.reasons.first?.text
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+    }
+
+    private func deleteRoutines(at offsets: IndexSet) {
+        for index in offsets {
+            let routine = routines[index]
+            notificationManager.cancelNotifications(for: routine.id)
+            modelContext.delete(routine)
+        }
+        try? modelContext.save()
     }
 }
 
-// Small calendar component for weekly tracking
+struct SessionRow: View {
+    let title: String
+    let practiceName: String
+    let time: String
+    let days: String?
+    let todayStatus: SessionStatus?
+    let isRecommendedNow: Bool
+    var startAction: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.subheadline.bold())
+
+                HStack(spacing: 6) {
+                    Text(practiceName)
+                        .foregroundStyle(.secondary)
+                    Text("• \(time)")
+                        .foregroundStyle(AuraTheme.primaryGreen)
+                    if let days, !days.isEmpty {
+                        Text("• \(days)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption)
+                .lineLimit(1)
+            }
+
+            Spacer()
+
+            if todayStatus == .attended {
+                Label("Done", systemImage: "checkmark.circle.fill")
+                    .font(.caption.bold())
+                    .foregroundStyle(.green)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.green.opacity(0.12))
+                    .clipShape(Capsule())
+            } else {
+                Button(isRecommendedNow ? "Start Now" : "Start") {
+                    startAction()
+                }
+                .font(.caption.bold())
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(isRecommendedNow ? AuraTheme.deepCTA : AuraTheme.primaryGreen.opacity(0.16))
+                .foregroundStyle(isRecommendedNow ? Color.white : AuraTheme.primaryGreen)
+                .clipShape(Capsule())
+            }
+        }
+        .padding()
+        .background(AuraTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 15))
+        .overlay(RoundedRectangle(cornerRadius: 15).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+    }
+}
+
 struct CalendarDay: View {
     let date: Date
     let status: SessionStatus?
-    var isToday: Bool { Calendar.current.isDateInToday(date) }
-    
+    private var isToday: Bool { Calendar.current.isDateInToday(date) }
+
     var body: some View {
         VStack(spacing: 8) {
-            Text(date.format("EEE").uppercased()).font(.system(size: 10, weight: .bold))
-            Text(date.format("dd")).font(.system(size: 16, weight: .bold))
-            Circle().fill(status?.color ?? Color.clear).frame(width: 6, height: 6)
-        }.padding(.vertical, 10).frame(maxWidth: .infinity).background(isToday ? Color.green.opacity(0.15) : Color.clear).cornerRadius(12)
+            Text(date.weekdayShortString.uppercased())
+                .font(.system(size: 10, weight: .bold))
+            Text(date.dayNumberString)
+                .font(.system(size: 16, weight: .bold))
+            Circle()
+                .fill(status?.color ?? Color.clear)
+                .frame(width: 6, height: 6)
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(isToday ? AuraTheme.primaryGreen.opacity(0.16) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(date.longDateString), \(status?.accessibilityLabel ?? "no sessions")")
     }
 }
