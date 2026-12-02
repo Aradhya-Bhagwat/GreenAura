@@ -12,12 +12,10 @@ struct WellnessInsightsSummary: Sendable {
 @Observable
 @MainActor
 final class DashboardViewModel {
-    private let engine: any RecommendationProviding
-    private let mlAdapter: any MLPracticeRankingAdapter
+    private let provider: MLRecommendationProvider
 
-    init(mlAdapter: any MLPracticeRankingAdapter = CoreMLPracticeRankerAdapter()) {
-        self.mlAdapter = mlAdapter
-        self.engine = RulesBasedRecommendationEngine(mlAdapter: mlAdapter)
+    init(provider: MLRecommendationProvider = MLRecommendationProvider()) {
+        self.provider = provider
     }
 
     func personalizedGreeting(for profile: UserProfile?, now: Date = Date()) -> String {
@@ -45,7 +43,7 @@ final class DashboardViewModel {
     ) -> [RecommendedPractice] {
         guard let profile else {
             let fallbackContext = RecommendationContext(ageGroup: .adult, referenceDate: now)
-            return engine.recommendPractices(for: fallbackContext)
+            return provider.recommendPractices(for: fallbackContext)
         }
         let context = RecommendationContext(
             profile: profile,
@@ -53,7 +51,7 @@ final class DashboardViewModel {
             sessionRecords: records,
             referenceDate: now
         )
-        return engine.recommendPractices(for: context)
+        return provider.recommendPractices(for: context)
     }
 
     func nextUpcomingRoutine(from routines: [ScheduledRoutine], now: Date = Date()) -> ScheduledRoutine? {
@@ -95,7 +93,7 @@ final class DashboardViewModel {
             totalMindfulMinutes: totalMinutes,
             favoritePracticeName: favorite,
             positiveShiftRateText: shiftText,
-            engineModeLabel: mlAdapter.modelDescription
+            engineModeLabel: "Tailored privately on your device around your preferences and feedback."
         )
     }
 

@@ -1,13 +1,9 @@
 import Foundation
 
-/// Transparent, explainable rules-based recommendation engine with an optional Core ML blend hook.
-struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring, MLFeatureBuilding {
-    private let mlAdapter: (any MLPracticeRankingAdapter)?
+/// Transparent, explainable rules-based recommendation engine.
+/// Always remains available independently and serves as the guaranteed fallback for hybrid ML ranking.
+struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring {
     private let planGenerator = WeeklyPlanGenerator()
-
-    init(mlAdapter: (any MLPracticeRankingAdapter)? = nil) {
-        self.mlAdapter = mlAdapter
-    }
 
     func recommendPractices(for context: RecommendationContext) -> [RecommendedPractice] {
         let eligible = AgeSafetyPolicy.eligiblePractices(for: context.ageGroup)
@@ -57,7 +53,7 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
             reasons.append(
                 RecommendationReason(
                     category: .activity,
-                    text: "Matches your preference for \(practice.activityType.title.lowercased())"
+                    text: "Matches your preference for \(practice.activityType.title(for: context.ageGroup).lowercased())"
                 )
             )
         } else if context.preferredActivities.isEmpty {
@@ -66,7 +62,7 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
             activityScore = 0.25
         }
 
-        // 4. User feedback adaptation (0.15)
+        // 4. Explicit user feedback adaptation (0.15)
         let feedbackScore = evaluateFeedbackFit(practice: practice, context: context, reasons: &reasons)
 
         // 5. Experience & duration fit (0.10)
@@ -83,16 +79,6 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
             (feedbackScore * 0.15) +
             (experienceScore * 0.10)
 
-        let finalScore: Double
-        if let mlAdapter,
-           mlAdapter.isModelAvailable,
-           let mlPrediction = mlAdapter.predictedSuitabilityScore(for: makeFeatureVector(for: practice, context: context)) {
-            let clampedML = min(1.0, max(0.0, mlPrediction))
-            finalScore = (ruleScore * 0.7) + (clampedML * 0.3)
-        } else {
-            finalScore = ruleScore
-        }
-
         if reasons.isEmpty {
             reasons.append(
                 RecommendationReason(
@@ -103,7 +89,6 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
         }
 
         let summary = buildExplanationSummary(
-            practice: practice,
             duration: duration,
             reasons: reasons,
             ageGroup: context.ageGroup
@@ -111,7 +96,7 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
 
         return RecommendedPractice(
             practice: practice,
-            score: min(1.0, max(0.0, finalScore)),
+            score: min(1.0, max(0.0, ruleScore)),
             recommendedDurationMinutes: duration,
             reasons: reasons,
             explanationSummary: summary,
@@ -125,49 +110,6 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
         )
     }
 
-    func makeFeatureVector(for practice: Practice, context: RecommendationContext) -> MLFeatureVector {
-        let ageIdx: Double = switch context.ageGroup {
-        case .child: 0
-        case .teen: 1
-        case .adult: 2
-        }
-
-        let timeIdx: Double = switch context.preferredTime {
-        case .earlyMorning: 0
-        case .duringDay: 1
-        case .afterSchoolOrWork: 2
-        case .evening: 3
-        case .bedtime: 4
-        case .flexible: 5
-        }
-
-        let expIdx: Double = switch context.experience {
-        case .brandNew: 0
-        case .triedFewTimes: 1
-        case .occasional: 2
-        case .regular: 3
-        }
-
-        let goalOverlap = context.goals.isEmpty
-            ? 0.0
-            : Double(context.goals.filter { practice.supportedGoals.contains($0) }.count) / Double(context.goals.count)
-
-        let feedback = context.feedbackByPractice[practice.id]
-
-        return MLFeatureVector(
-            ageGroupIndex: ageIdx,
-            availableMinutesNormalized: min(1.0, Double(context.availableMinutes) / 20.0),
-            timeOfDayIndex: timeIdx,
-            experienceIndex: expIdx,
-            currentMoodValence: Double(context.currentMood?.valenceScore ?? 3) / 5.0,
-            practiceId: Double(practice.id),
-            goalOverlapRatio: goalOverlap,
-            activityMatch: context.preferredActivities.contains(practice.activityType) ? 1.0 : 0.0,
-            historicalAverageRating: (feedback?.averageRating ?? 3.5) / 5.0,
-            historicalMoodDelta: feedback?.averageMoodDelta ?? 0.0
-        )
-    }
-
     private func evaluateMoodAndTimeFit(
         practice: Practice,
         context: RecommendationContext,
@@ -178,7 +120,7 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
         switch (context.currentMood, practice.id) {
         case (.restless, 3), (.restless, 1), (.restless, 2):
             score += 0.30
-            reasons.append(RecommendationReason(category: .mood, text: "Calming pace helps settle a busy or tense moment"))
+            reasons.append(RecommendationReason(category: .mood, text: "Calming pace helps settle a busy moment"))
         case (.tired, 4), (.tired, 5):
             score += 0.25
             reasons.append(RecommendationReason(category: .mood, text: "Gently refreshes energy when feeling low"))
@@ -221,19 +163,20 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
         context: RecommendationContext,
         reasons: inout [RecommendationReason]
     ) -> Double {
-        guard let summary = context.feedbackByPractice[practice.id], summary.sessionCount > 0 else {
+        guard let summary = context.feedbackByPractice[practice.id],
+              summary.explicitFeedbackCount > 0,
+              let normalizedHelpfulness = summary.averageHelpfulnessNormalized else {
             return 0.55
         }
 
-        let ratingNorm = (summary.averageRating - 1.0) / 4.0 // 0...1
-        let deltaBoost = min(0.2, max(-0.2, summary.averageMoodDelta * 0.08))
-        let combined = min(1.0, max(0.0, ratingNorm + deltaBoost))
+        let deltaBoost = min(0.15, max(-0.15, summary.averageMoodDelta * 0.06))
+        let combined = min(1.0, max(0.0, normalizedHelpfulness + deltaBoost))
 
-        if summary.averageRating >= 4.0 {
+        if normalizedHelpfulness >= 0.75 {
             reasons.append(
                 RecommendationReason(
                     category: .feedback,
-                    text: "You rated this practice \(String(format: "%.1f", summary.averageRating))★ in past sessions"
+                    text: "You found this practice helpful in recent sessions"
                 )
             )
         }
@@ -257,7 +200,6 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
     }
 
     private func buildExplanationSummary(
-        practice: Practice,
         duration: Int,
         reasons: [RecommendationReason],
         ageGroup: AgeGroup

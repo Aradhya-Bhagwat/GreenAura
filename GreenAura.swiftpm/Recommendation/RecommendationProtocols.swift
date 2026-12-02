@@ -10,11 +10,11 @@ protocol PracticeScoring: Sendable {
 }
 
 protocol MLFeatureBuilding: Sendable {
-    func makeFeatureVector(for practice: Practice, context: RecommendationContext) -> MLFeatureVector
+    func makeFeatureVector(for practice: Practice, context: RecommendationContext) -> MLFeatureVector?
 }
 
-protocol MLPracticeRankingAdapter: Sendable {
+protocol CoreMLModelPredicting: Sendable {
     var isModelAvailable: Bool { get }
     var modelDescription: String { get }
-    func predictedSuitabilityScore(for features: MLFeatureVector) -> Double?
+    func predict(features: MLFeatureVector) -> MLPredictionResult
 }

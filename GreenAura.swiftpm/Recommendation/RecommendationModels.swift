@@ -3,8 +3,11 @@ import Foundation
 struct PracticeFeedbackSummary: Sendable {
     let practiceId: Int
     let sessionCount: Int
-    let averageRating: Double // 1.0 ... 5.0
+    let explicitFeedbackCount: Int
+    let averageRating: Double? // 1.0 ... 5.0 (nil if no explicit feedback provided)
+    let averageHelpfulnessNormalized: Double? // 0.0 ... 1.0 (nil if no explicit feedback provided)
     let averageMoodDelta: Double // postMood.valence - preMood.valence
+    let similarInterestCount: Int
     let lastCompletedAt: Date?
 
     static func aggregate(from records: [SessionRecord]) -> [Int: PracticeFeedbackSummary] {
@@ -12,8 +15,19 @@ struct PracticeFeedbackSummary: Sendable {
         var result: [Int: PracticeFeedbackSummary] = [:]
 
         for (practiceId, items) in grouped {
-            let ratings = items.compactMap(\.helpfulnessRating).map(Double.init)
-            let avgRating = ratings.isEmpty ? 3.5 : (ratings.reduce(0, +) / Double(ratings.count))
+            let explicitScores = items.compactMap(\.explicitHelpfulnessScore)
+            let avgNormalized: Double? = explicitScores.isEmpty
+                ? nil
+                : (explicitScores.reduce(0, +) / Double(explicitScores.count))
+
+            let ratings = items.compactMap { record -> Double? in
+                if let r = record.helpfulnessRating { return Double(r) }
+                if let fb = record.helpfulnessFeedback { return Double(fb.starEquivalent) }
+                return nil
+            }
+            let avgRating: Double? = ratings.isEmpty
+                ? nil
+                : (ratings.reduce(0, +) / Double(ratings.count))
 
             let deltas: [Double] = items.compactMap { record in
                 guard let pre = record.preMood, let post = record.postMood else { return nil }
@@ -21,11 +35,16 @@ struct PracticeFeedbackSummary: Sendable {
             }
             let avgDelta = deltas.isEmpty ? 0.0 : (deltas.reduce(0, +) / Double(deltas.count))
 
+            let similarCount = items.filter { $0.interestedInSimilar == true }.count
+
             result[practiceId] = PracticeFeedbackSummary(
                 practiceId: practiceId,
                 sessionCount: items.count,
+                explicitFeedbackCount: explicitScores.count,
                 averageRating: avgRating,
+                averageHelpfulnessNormalized: avgNormalized,
                 averageMoodDelta: avgDelta,
+                similarInterestCount: similarCount,
                 lastCompletedAt: items.map(\.endedAt).max()
             )
         }
@@ -125,16 +144,53 @@ struct PlanDraft: Identifiable, Sendable {
     let reasonSummary: String
 }
 
-/// Numeric, privacy-preserving feature vector designed for future Core ML tabular ranking integration.
-struct MLFeatureVector: Sendable {
+/// Numeric, privacy-preserving feature vector designed for on-device Core ML tabular ranking.
+/// Never includes names, emails, free-text reflections, or child emotional profiling.
+struct MLFeatureVector: Sendable, Equatable {
     let ageGroupIndex: Double
     let availableMinutesNormalized: Double
     let timeOfDayIndex: Double
     let experienceIndex: Double
-    let currentMoodValence: Double
+    let contextualMoodValence: Double
     let practiceId: Double
     let goalOverlapRatio: Double
     let activityMatch: Double
-    let historicalAverageRating: Double
-    let historicalMoodDelta: Double
+    let historicalHelpfulnessScore: Double
+    let historicalSessionCountNormalized: Double
+
+    static let requiredFeatureNames: [String] = [
+        "ageGroupIndex",
+        "availableMinutesNormalized",
+        "timeOfDayIndex",
+        "experienceIndex",
+        "contextualMoodValence",
+        "practiceId",
+        "goalOverlapRatio",
+        "activityMatch",
+        "historicalHelpfulnessScore",
+        "historicalSessionCountNormalized"
+    ]
+
+    var isValid: Bool {
+        let values = [
+            ageGroupIndex,
+            availableMinutesNormalized,
+            timeOfDayIndex,
+            experienceIndex,
+            contextualMoodValence,
+            practiceId,
+            goalOverlapRatio,
+            activityMatch,
+            historicalHelpfulnessScore,
+            historicalSessionCountNormalized
+        ]
+        guard values.allSatisfy(\.isFinite) else { return false }
+        return (0.0...1.0).contains(availableMinutesNormalized)
+            && (0.0...1.0).contains(contextualMoodValence)
+            && (0.0...1.0).contains(goalOverlapRatio)
+            && (0.0...1.0).contains(activityMatch)
+            && (0.0...1.0).contains(historicalHelpfulnessScore)
+            && (0.0...1.0).contains(historicalSessionCountNormalized)
+            && practiceId >= 1.0
+    }
 }

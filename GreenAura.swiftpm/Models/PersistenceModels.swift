@@ -323,6 +323,9 @@ final class SessionRecord {
     var preMoodRaw: String?
     var postMoodRaw: String?
     var helpfulnessRating: Int?
+    var helpfulnessFeedbackRaw: String?
+    var durationFeedbackRaw: String?
+    var interestedInSimilar: Bool?
 
     init(
         id: UUID = UUID(),
@@ -335,7 +338,10 @@ final class SessionRecord {
         completed: Bool,
         preMood: MoodState? = nil,
         postMood: MoodState? = nil,
-        helpfulnessRating: Int? = nil
+        helpfulnessRating: Int? = nil,
+        helpfulnessFeedback: SessionHelpfulnessFeedback? = nil,
+        durationFeedback: DurationFeedback? = nil,
+        interestedInSimilar: Bool? = nil
     ) {
         self.id = id
         self.practiceId = practiceId
@@ -347,7 +353,10 @@ final class SessionRecord {
         self.completed = completed
         self.preMoodRaw = preMood?.rawValue
         self.postMoodRaw = postMood?.rawValue
-        self.helpfulnessRating = helpfulnessRating
+        self.helpfulnessRating = helpfulnessRating ?? helpfulnessFeedback?.starEquivalent
+        self.helpfulnessFeedbackRaw = helpfulnessFeedback?.rawValue
+        self.durationFeedbackRaw = durationFeedback?.rawValue
+        self.interestedInSimilar = interestedInSimilar
     }
 
     var preMood: MoodState? {
@@ -358,6 +367,33 @@ final class SessionRecord {
     var postMood: MoodState? {
         get { postMoodRaw.flatMap(MoodState.init(rawValue:)) }
         set { postMoodRaw = newValue?.rawValue }
+    }
+
+    var helpfulnessFeedback: SessionHelpfulnessFeedback? {
+        get { helpfulnessFeedbackRaw.flatMap(SessionHelpfulnessFeedback.init(rawValue:)) }
+        set {
+            helpfulnessFeedbackRaw = newValue?.rawValue
+            if let newValue {
+                helpfulnessRating = newValue.starEquivalent
+            }
+        }
+    }
+
+    var durationFeedback: DurationFeedback? {
+        get { durationFeedbackRaw.flatMap(DurationFeedback.init(rawValue:)) }
+        set { durationFeedbackRaw = newValue?.rawValue }
+    }
+
+    /// Returns a normalized explicit helpfulness label (0...1), or nil if the user skipped feedback.
+    /// Never infers helpfulness purely from session completion.
+    var explicitHelpfulnessScore: Double? {
+        if let feedback = helpfulnessFeedback {
+            return feedback.normalizedScore
+        }
+        if let rating = helpfulnessRating, (1...5).contains(rating) {
+            return Double(rating - 1) / 4.0
+        }
+        return nil
     }
 }
 

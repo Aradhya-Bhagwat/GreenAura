@@ -401,6 +401,54 @@ enum ScheduleType: String, Codable, CaseIterable, Sendable {
     case repetitive
 }
 
+enum SessionHelpfulnessFeedback: String, Codable, CaseIterable, Identifiable, Sendable {
+    case helpful
+    case somewhatHelpful
+    case notHelpful
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .helpful: return "Helpful"
+        case .somewhatHelpful: return "Somewhat helpful"
+        case .notHelpful: return "Not helpful"
+        }
+    }
+
+    var normalizedScore: Double {
+        switch self {
+        case .helpful: return 1.0
+        case .somewhatHelpful: return 0.6
+        case .notHelpful: return 0.15
+        }
+    }
+
+    var starEquivalent: Int {
+        switch self {
+        case .helpful: return 5
+        case .somewhatHelpful: return 3
+        case .notHelpful: return 1
+        }
+    }
+}
+
+enum DurationFeedback: String, Codable, CaseIterable, Identifiable, Sendable {
+    case tooShort
+    case justRight
+    case tooLong
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .tooShort: return "Too short"
+        case .justRight: return "Just right"
+        case .tooLong: return "Too long"
+        }
+    }
+}
+
 enum SessionStatus: String, Codable, Sendable {
     case scheduled
     case attended

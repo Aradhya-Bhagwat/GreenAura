@@ -23,7 +23,9 @@ struct SessionEndView: View {
 
     @State private var afterImage: UIImage?
     @State private var postMood: MoodState?
-    @State private var helpfulnessRating: Int = 5
+    @State private var helpfulnessFeedback: SessionHelpfulnessFeedback? = nil
+    @State private var durationFeedback: DurationFeedback? = nil
+    @State private var interestedInSimilar: Bool? = nil
     @State private var reflectionText: String = ""
     @State private var showPhotoOptions = false
 
@@ -136,20 +138,60 @@ struct SessionEndView: View {
                                     }
                                 }
 
-                                HStack {
-                                    Text("Did this practice fit today?")
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Did this practice fit today? (Optional)")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                    Spacer()
-                                    ForEach(1...5, id: \.self) { star in
+
+                                    HStack(spacing: 8) {
+                                        ForEach(SessionHelpfulnessFeedback.allCases) { item in
+                                            let isSelected = helpfulnessFeedback == item
+                                            Button {
+                                                helpfulnessFeedback = isSelected ? nil : item
+                                            } label: {
+                                                Text(item.title)
+                                                    .font(.caption2.weight(.semibold))
+                                                    .padding(.horizontal, 10)
+                                                    .padding(.vertical, 7)
+                                                    .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
+                                                    .foregroundStyle(isSelected ? .white : .primary)
+                                                    .clipShape(Capsule())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+
+                                    HStack(spacing: 8) {
+                                        ForEach(DurationFeedback.allCases) { item in
+                                            let isSelected = durationFeedback == item
+                                            Button {
+                                                durationFeedback = isSelected ? nil : item
+                                            } label: {
+                                                Text(item.title)
+                                                    .font(.caption2)
+                                                    .padding(.horizontal, 10)
+                                                    .padding(.vertical, 6)
+                                                    .background(isSelected ? AuraTheme.primaryGreen.opacity(0.22) : AuraTheme.subtleSurface)
+                                                    .foregroundStyle(isSelected ? AuraTheme.primaryGreen : .secondary)
+                                                    .clipShape(Capsule())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+
+                                        Spacer()
+
                                         Button {
-                                            helpfulnessRating = star
+                                            interestedInSimilar = (interestedInSimilar == true) ? nil : true
                                         } label: {
-                                            Image(systemName: star <= helpfulnessRating ? "star.fill" : "star")
-                                                .foregroundStyle(star <= helpfulnessRating ? .yellow : .secondary)
+                                            Label("More like this", systemImage: interestedInSimilar == true ? "hand.thumbsup.fill" : "hand.thumbsup")
+                                                .font(.caption2.weight(.medium))
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .background(interestedInSimilar == true ? AuraTheme.primaryGreen.opacity(0.22) : AuraTheme.subtleSurface)
+                                                .foregroundStyle(interestedInSimilar == true ? AuraTheme.primaryGreen : .secondary)
+                                                .clipShape(Capsule())
                                         }
                                         .buttonStyle(.plain)
-                                        .accessibilityLabel("Rate \(star) out of 5")
                                     }
                                 }
                             }
@@ -307,7 +349,9 @@ struct SessionEndView: View {
             completed: true,
             preMood: preMood,
             postMood: postMood,
-            helpfulnessRating: helpfulnessRating
+            helpfulnessFeedback: helpfulnessFeedback,
+            durationFeedback: durationFeedback,
+            interestedInSimilar: interestedInSimilar
         )
         modelContext.insert(record)
 
