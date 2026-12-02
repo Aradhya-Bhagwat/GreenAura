@@ -36,7 +36,7 @@ enum AgeGroup: String, Codable, CaseIterable, Identifiable, Sendable {
     var defaultMaxRecommendedMinutes: Int {
         switch self {
         case .child: return 5
-        case .teen: return 10
+        case .teen: return 15
         case .adult: return 20
         }
     }
@@ -64,37 +64,43 @@ enum WellnessGoal: String, Codable, CaseIterable, Identifiable, Sendable {
     case stressRelief
     case focus
     case betterSleep
+    case natureConnection
+    case buildHabit
     case emotionalBalance
     case dailyEnergy
-    case natureConnection
-    case calmMind
+    case screenBreak
 
     var id: String { rawValue }
 
     func label(for ageGroup: AgeGroup) -> String {
         switch (self, ageGroup) {
-        case (.stressRelief, .child): return "Calm Big Feelings"
-        case (.stressRelief, .teen): return "Ease Study & Exam Stress"
-        case (.stressRelief, .adult): return "Unwind Everyday Stress"
+        case (.stressRelief, .child): return "Feel calmer and relaxed"
+        case (.stressRelief, .teen): return "Relax after a busy day"
+        case (.stressRelief, .adult): return "Manage everyday stress"
 
-        case (.focus, .child): return "Steady Listening & Focus"
-        case (.focus, .teen): return "Sharper Study Focus"
-        case (.focus, .adult): return "Improve Focus & Clarity"
+        case (.focus, .child): return "Steady listening and focus"
+        case (.focus, .teen): return "Stay focused while studying"
+        case (.focus, .adult): return "Improve focus and productivity"
 
-        case (.betterSleep, .child): return "Cozy Bedtime Wind-Down"
-        case (.betterSleep, _): return "Restful Evening Sleep"
+        case (.betterSleep, .child): return "Wind down calmly before bedtime"
+        case (.betterSleep, .teen): return "Improve sleep"
+        case (.betterSleep, .adult): return "Sleep better and relax before bed"
 
-        case (.emotionalBalance, .child): return "Feel Brave & Steady"
-        case (.emotionalBalance, _): return "Emotional Balance"
+        case (.natureConnection, .child): return "Explore and connect with plants"
+        case (.natureConnection, _): return "Feel more connected with nature"
 
-        case (.dailyEnergy, .child): return "Bright Morning Energy"
-        case (.dailyEnergy, _): return "Refresh Energy & Clear Fog"
+        case (.buildHabit, .child): return "Build a gentle daily habit"
+        case (.buildHabit, .teen): return "Build a mindfulness routine"
+        case (.buildHabit, .adult): return "Build consistency and self-care"
 
-        case (.natureConnection, .child): return "Explore & Talk with Plants"
-        case (.natureConnection, _): return "Deepen Connection with Nature"
+        case (.emotionalBalance, .child): return "Feel steady and balanced"
+        case (.emotionalBalance, .teen): return "Feel more balanced"
+        case (.emotionalBalance, .adult): return "Improve everyday emotional balance"
 
-        case (.calmMind, .child): return "Quiet a Busy Mind"
-        case (.calmMind, _): return "Quiet Mental Chatter"
+        case (.dailyEnergy, .child): return "Bright, calm morning energy"
+        case (.dailyEnergy, _): return "Feel more energetic"
+
+        case (.screenBreak, _): return "Take short breaks from screens"
         }
     }
 
@@ -103,80 +109,174 @@ enum WellnessGoal: String, Codable, CaseIterable, Identifiable, Sendable {
         case .stressRelief: return "wind"
         case .focus: return "sparkles"
         case .betterSleep: return "moon.stars.fill"
+        case .natureConnection: return "leaf.fill"
+        case .buildHabit: return "calendar.badge.checkmark"
         case .emotionalBalance: return "heart.fill"
         case .dailyEnergy: return "sun.max.fill"
-        case .natureConnection: return "leaf.fill"
-        case .calmMind: return "drop.fill"
+        case .screenBreak: return "iphone.slash"
         }
     }
 }
 
 enum LifestyleProfile: String, Codable, CaseIterable, Identifiable, Sendable {
-    case schoolChild
-    case teenStudent
-    case workingAdult
-    case caregiver
+    // Child options
+    case schoolAndHomework
+    case playingAndOutdoors
+    case schoolHobbiesActivities
+
+    // Teen options
+    case teenSchoolStudies
+    case teenExamsPrep
+    case teenSportsClubs
+    case teenMixedActivities
+
+    // Adult options
+    case adultOfficeDesk
+    case adultRemoteWork
+    case adultHomemakingCaregiving
+    case adultStudent
+    case adultBusinessSelfEmployed
+    case adultShiftIrregular
+
+    // Shared flexible option
     case flexibleRoutine
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .schoolChild: return "School & Playtime Routine"
-        case .teenStudent: return "Classes, Homework & Activities"
-        case .workingAdult: return "Workday & Screen-Heavy Schedule"
-        case .caregiver: return "Caring for Family or Others"
-        case .flexibleRoutine: return "Flexible / Changing Schedule"
-        }
-    }
+        case .schoolAndHomework: return "School and homework"
+        case .playingAndOutdoors: return "Playing and outdoor activities"
+        case .schoolHobbiesActivities: return "School, hobbies and activities"
 
-    static func options(for ageGroup: AgeGroup) -> [LifestyleProfile] {
-        switch ageGroup {
-        case .child: return [.schoolChild, .flexibleRoutine]
-        case .teen: return [.teenStudent, .flexibleRoutine]
-        case .adult: return [.workingAdult, .teenStudent, .caregiver, .flexibleRoutine]
-        }
-    }
-}
+        case .teenSchoolStudies: return "School and studies"
+        case .teenExamsPrep: return "Exams and academic preparation"
+        case .teenSportsClubs: return "Sports and extracurricular activities"
+        case .teenMixedActivities: return "A combination of different activities"
 
-enum TimeOfDayPreference: String, Codable, CaseIterable, Identifiable, Sendable {
-    case morning
-    case afternoon
-    case evening
-    case bedtime
+        case .adultOfficeDesk: return "Office or desk-based work"
+        case .adultRemoteWork: return "Remote or work-from-home"
+        case .adultHomemakingCaregiving: return "Homemaking and caregiving"
+        case .adultStudent: return "Student"
+        case .adultBusinessSelfEmployed: return "Self-employed or business"
+        case .adultShiftIrregular: return "Shift-based or irregular work"
 
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .morning: return "Morning Start"
-        case .afternoon: return "Afternoon Reset"
-        case .evening: return "Evening Wind-Down"
-        case .bedtime: return "Before Sleep"
-        }
-    }
-
-    var defaultHour: Int {
-        switch self {
-        case .morning: return 8
-        case .afternoon: return 16
-        case .evening: return 19
-        case .bedtime: return 21
+        case .flexibleRoutine: return "Other / flexible routine"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .morning: return "sunrise.fill"
-        case .afternoon: return "sun.min.fill"
+        case .schoolAndHomework, .teenSchoolStudies, .teenExamsPrep, .adultStudent:
+            return "book.closed.fill"
+        case .playingAndOutdoors:
+            return "sun.max.fill"
+        case .schoolHobbiesActivities, .teenMixedActivities:
+            return "sparkles"
+        case .teenSportsClubs:
+            return "figure.run"
+        case .adultOfficeDesk:
+            return "desktopcomputer"
+        case .adultRemoteWork:
+            return "laptopcomputer"
+        case .adultHomemakingCaregiving:
+            return "house.fill"
+        case .adultBusinessSelfEmployed:
+            return "briefcase.fill"
+        case .adultShiftIrregular:
+            return "clock.arrow.2.circlepath"
+        case .flexibleRoutine:
+            return "leaf.fill"
+        }
+    }
+
+    static func options(for ageGroup: AgeGroup) -> [LifestyleProfile] {
+        switch ageGroup {
+        case .child:
+            return [.schoolAndHomework, .playingAndOutdoors, .schoolHobbiesActivities, .flexibleRoutine]
+        case .teen:
+            return [.teenSchoolStudies, .teenExamsPrep, .teenSportsClubs, .teenMixedActivities]
+        case .adult:
+            return [
+                .adultOfficeDesk,
+                .adultRemoteWork,
+                .adultHomemakingCaregiving,
+                .adultStudent,
+                .adultBusinessSelfEmployed,
+                .adultShiftIrregular,
+                .flexibleRoutine
+            ]
+        }
+    }
+}
+
+enum TimeOfDayPreference: String, Codable, CaseIterable, Identifiable, Sendable {
+    case earlyMorning
+    case duringDay
+    case afterSchoolOrWork
+    case evening
+    case bedtime
+    case flexible
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .earlyMorning: return "Early morning"
+        case .duringDay: return "During the day"
+        case .afterSchoolOrWork: return "After school or work"
+        case .evening: return "Evening"
+        case .bedtime: return "Before bedtime"
+        case .flexible: return "Flexible / whenever I get time"
+        }
+    }
+
+    var defaultHour: Int {
+        switch self {
+        case .earlyMorning: return 7
+        case .duringDay: return 13
+        case .afterSchoolOrWork: return 17
+        case .evening: return 19
+        case .bedtime: return 21
+        case .flexible: return 18
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .earlyMorning: return "sunrise.fill"
+        case .duringDay: return "sun.max.fill"
+        case .afterSchoolOrWork: return "clock.fill"
         case .evening: return "sunset.fill"
-        case .bedtime: return "moon.fill"
+        case .bedtime: return "moon.stars.fill"
+        case .flexible: return "sparkles"
+        }
+    }
+}
+
+enum ChallengeTimeWindow: String, Codable, CaseIterable, Identifiable, Sendable {
+    case morning
+    case duringWorkOrDuties
+    case evening
+    case beforeBedtime
+    case irregularSchedule
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .morning: return "Morning"
+        case .duringWorkOrDuties: return "During work or daily responsibilities"
+        case .evening: return "Evening"
+        case .beforeBedtime: return "Before bedtime"
+        case .irregularSchedule: return "My schedule changes frequently"
         }
     }
 }
 
 enum ExperienceLevel: String, Codable, CaseIterable, Identifiable, Sendable {
-    case beginner
+    case brandNew
+    case triedFewTimes
     case occasional
     case regular
 
@@ -184,47 +284,74 @@ enum ExperienceLevel: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .beginner: return "Brand New"
-        case .occasional: return "Tried a Few Times"
-        case .regular: return "Regular Practice"
+        case .brandNew: return "I am completely new"
+        case .triedFewTimes: return "I have tried it a few times"
+        case .occasional: return "I practise occasionally"
+        case .regular: return "I have a regular meditation habit"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .beginner: return "Keep steps simple and short."
-        case .occasional: return "Ready for gentle guided routines."
-        case .regular: return "Comfortable with longer sessions."
+        case .brandNew: return "Simple, welcoming guidance from step one."
+        case .triedFewTimes: return "Comfortable with short guided sessions."
+        case .occasional: return "Ready to build a steadier weekly rhythm."
+        case .regular: return "Open to deeper or longer routines."
         }
     }
 }
 
 enum ActivityPreference: String, Codable, CaseIterable, Identifiable, Sendable {
-    case heartCalm
+    case quietBreathing
+    case guidedMeditation
     case natureConnection
     case hummingSound
+    case quietReflection
     case energizingBreath
-    case quietBreathing
 
     var id: String { rawValue }
 
-    var title: String {
-        switch self {
-        case .heartCalm: return "Heart-Centered Stillness"
-        case .natureConnection: return "Connecting with a Plant"
-        case .hummingSound: return "Soothing Bee Humming"
-        case .energizingBreath: return "Energizing Breathwork"
-        case .quietBreathing: return "Gentle Balanced Breathing"
+    func title(for ageGroup: AgeGroup) -> String {
+        switch (self, ageGroup) {
+        case (.quietBreathing, .child): return "Quiet breathing"
+        case (.quietBreathing, _): return "Gentle breathing exercises"
+
+        case (.guidedMeditation, .child): return "Short calming activity before bedtime"
+        case (.guidedMeditation, _): return "Guided meditation"
+
+        case (.natureConnection, .child): return "Spending time with plants"
+        case (.natureConnection, _): return "Nature and plant connection"
+
+        case (.hummingSound, .child): return "Listening to nature & humming sounds"
+        case (.hummingSound, _): return "Humming and sound-based relaxation"
+
+        case (.quietReflection, _): return "Quiet reflection"
+        case (.energizingBreath, _): return "Short energising activities"
         }
+    }
+
+    var title: String {
+        title(for: .adult)
     }
 
     var systemImage: String {
         switch self {
-        case .heartCalm: return "heart.circle.fill"
+        case .quietBreathing: return "lungs.fill"
+        case .guidedMeditation: return "heart.circle.fill"
         case .natureConnection: return "leaf.circle.fill"
         case .hummingSound: return "waveform.circle.fill"
+        case .quietReflection: return "sparkles"
         case .energizingBreath: return "flame.circle.fill"
-        case .quietBreathing: return "lungs.fill"
+        }
+    }
+
+    static func options(for ageGroup: AgeGroup) -> [ActivityPreference] {
+        switch ageGroup {
+        case .child:
+            // Children receive safe, playful options without intense breathwork or open-ended reflection prompts.
+            return [.quietBreathing, .hummingSound, .natureConnection, .guidedMeditation]
+        case .teen, .adult:
+            return ActivityPreference.allCases
         }
     }
 }
@@ -240,11 +367,11 @@ enum MoodState: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .restless: return "Tense / Busy"
-        case .tired: return "Low Energy"
-        case .distracted: return "Scattered"
-        case .calm: return "Steady / Calm"
-        case .energized: return "Bright / Rested"
+        case .restless: return "Restless or tense"
+        case .tired: return "Tired or low energy"
+        case .distracted: return "Distracted or overwhelmed"
+        case .calm: return "Calm and peaceful"
+        case .energized: return "Happy and energetic"
         }
     }
 
@@ -258,7 +385,6 @@ enum MoodState: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Numeric calm/energy valence used solely for on-device feedback trend comparisons.
     var valenceScore: Int {
         switch self {
         case .restless: return 1

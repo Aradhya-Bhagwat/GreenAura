@@ -50,7 +50,7 @@ struct RecommendationContext: Sendable {
         lifestyle: LifestyleProfile = .flexibleRoutine,
         availableMinutes: Int = 5,
         preferredTime: TimeOfDayPreference = .evening,
-        experience: ExperienceLevel = .beginner,
+        experience: ExperienceLevel = .brandNew,
         goals: [WellnessGoal] = [.stressRelief],
         preferredActivities: [ActivityPreference] = [],
         currentMood: MoodState? = nil,
@@ -78,9 +78,9 @@ struct RecommendationContext: Sendable {
     ) {
         self.ageGroup = profile.ageGroup
         self.lifestyle = snapshot?.lifestyle ?? .flexibleRoutine
-        self.availableMinutes = snapshot?.availableMinutes ?? 5
+        self.availableMinutes = snapshot?.preferredDurationMinutes ?? snapshot?.availableMinutes ?? 5
         self.preferredTime = snapshot?.preferredTime ?? .evening
-        self.experience = snapshot?.experience ?? .beginner
+        self.experience = snapshot?.experience ?? .brandNew
         self.goals = snapshot?.goals.isEmpty == false ? (snapshot?.goals ?? [.stressRelief]) : [.stressRelief]
         self.preferredActivities = snapshot?.preferredActivities ?? []
         self.currentMood = currentMood ?? snapshot?.baselineMood

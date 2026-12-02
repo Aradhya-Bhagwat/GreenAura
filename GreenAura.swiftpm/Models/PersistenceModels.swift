@@ -64,13 +64,35 @@ final class UserProfile {
     }
 }
 
+/// Clean, strongly-typed questionnaire output prepared for Milestone 4 RecommendationProviding.
+struct QuestionnaireResponse: Sendable {
+    let ageGroup: AgeGroup
+    let lifestyle: LifestyleProfile
+    let goals: [WellnessGoal]
+    let availableDailyMinutes: Int
+    let preferredDurationMinutes: Int
+    let preferredTime: TimeOfDayPreference
+    let challengeWindow: ChallengeTimeWindow?
+    let preferredActivities: [ActivityPreference]
+    let experience: ExperienceLevel
+    let currentMood: MoodState?
+    let completedAt: Date
+    let version: Int
+}
+
 @Model
 final class QuestionnaireSnapshot {
     var id: UUID
+    var version: Int
+    var isCompleted: Bool
+    var lastStepIndex: Int
     var completedAt: Date
+    var ageGroupRaw: String
     var lifestyleRaw: String
     var availableMinutes: Int
+    var preferredDurationMinutes: Int
     var preferredTimeRaw: String
+    var challengeWindowRaw: String?
     var experienceRaw: String
     var goalsRaw: [String]
     var preferredActivitiesRaw: [String]
@@ -78,24 +100,41 @@ final class QuestionnaireSnapshot {
 
     init(
         id: UUID = UUID(),
+        version: Int = 1,
+        isCompleted: Bool = true,
+        lastStepIndex: Int = 0,
         completedAt: Date = Date(),
+        ageGroup: AgeGroup = .adult,
         lifestyle: LifestyleProfile = .flexibleRoutine,
         availableMinutes: Int = 5,
+        preferredDurationMinutes: Int = 5,
         preferredTime: TimeOfDayPreference = .evening,
-        experience: ExperienceLevel = .beginner,
+        challengeWindow: ChallengeTimeWindow? = nil,
+        experience: ExperienceLevel = .brandNew,
         goals: [WellnessGoal] = [.stressRelief],
         preferredActivities: [ActivityPreference] = [],
         baselineMood: MoodState? = nil
     ) {
         self.id = id
+        self.version = version
+        self.isCompleted = isCompleted
+        self.lastStepIndex = lastStepIndex
         self.completedAt = completedAt
+        self.ageGroupRaw = ageGroup.rawValue
         self.lifestyleRaw = lifestyle.rawValue
         self.availableMinutes = availableMinutes
+        self.preferredDurationMinutes = preferredDurationMinutes
         self.preferredTimeRaw = preferredTime.rawValue
+        self.challengeWindowRaw = challengeWindow?.rawValue
         self.experienceRaw = experience.rawValue
         self.goalsRaw = goals.map(\.rawValue)
         self.preferredActivitiesRaw = preferredActivities.map(\.rawValue)
         self.baselineMoodRaw = baselineMood?.rawValue
+    }
+
+    var ageGroup: AgeGroup {
+        get { AgeGroup(rawValue: ageGroupRaw) ?? .adult }
+        set { ageGroupRaw = newValue.rawValue }
     }
 
     var lifestyle: LifestyleProfile {
@@ -108,8 +147,13 @@ final class QuestionnaireSnapshot {
         set { preferredTimeRaw = newValue.rawValue }
     }
 
+    var challengeWindow: ChallengeTimeWindow? {
+        get { challengeWindowRaw.flatMap(ChallengeTimeWindow.init(rawValue:)) }
+        set { challengeWindowRaw = newValue?.rawValue }
+    }
+
     var experience: ExperienceLevel {
-        get { ExperienceLevel(rawValue: experienceRaw) ?? .beginner }
+        get { ExperienceLevel(rawValue: experienceRaw) ?? .brandNew }
         set { experienceRaw = newValue.rawValue }
     }
 
@@ -126,6 +170,23 @@ final class QuestionnaireSnapshot {
     var baselineMood: MoodState? {
         get { baselineMoodRaw.flatMap(MoodState.init(rawValue:)) }
         set { baselineMoodRaw = newValue?.rawValue }
+    }
+
+    func toStructuredResponse() -> QuestionnaireResponse {
+        QuestionnaireResponse(
+            ageGroup: ageGroup,
+            lifestyle: lifestyle,
+            goals: goals,
+            availableDailyMinutes: availableMinutes,
+            preferredDurationMinutes: preferredDurationMinutes,
+            preferredTime: preferredTime,
+            challengeWindow: challengeWindow,
+            preferredActivities: preferredActivities,
+            experience: experience,
+            currentMood: baselineMood,
+            completedAt: completedAt,
+            version: version
+        )
     }
 }
 

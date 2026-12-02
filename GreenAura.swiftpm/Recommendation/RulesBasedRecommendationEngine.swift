@@ -133,16 +133,19 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
         }
 
         let timeIdx: Double = switch context.preferredTime {
-        case .morning: 0
-        case .afternoon: 1
-        case .evening: 2
-        case .bedtime: 3
+        case .earlyMorning: 0
+        case .duringDay: 1
+        case .afterSchoolOrWork: 2
+        case .evening: 3
+        case .bedtime: 4
+        case .flexible: 5
         }
 
         let expIdx: Double = switch context.experience {
-        case .beginner: 0
-        case .occasional: 1
-        case .regular: 2
+        case .brandNew: 0
+        case .triedFewTimes: 1
+        case .occasional: 2
+        case .regular: 3
         }
 
         let goalOverlap = context.goals.isEmpty
@@ -192,9 +195,11 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
         }
 
         switch (context.preferredTime, practice.id) {
-        case (.morning, 4), (.morning, 5), (.morning, 2):
+        case (.earlyMorning, 4), (.earlyMorning, 5), (.earlyMorning, 2):
             score += 0.15
-        case (.afternoon, 2), (.afternoon, 5), (.afternoon, 3):
+        case (.duringDay, 2), (.duringDay, 5), (.duringDay, 3):
+            score += 0.15
+        case (.afterSchoolOrWork, 2), (.afterSchoolOrWork, 3), (.afterSchoolOrWork, 5):
             score += 0.15
         case (.evening, 1), (.evening, 3), (.evening, 2):
             score += 0.15
@@ -202,6 +207,8 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
             score += 0.20
         case (.bedtime, 4):
             score -= 0.35 // Avoid brisk energizing breath right before sleep.
+        case (.flexible, 1), (.flexible, 2), (.flexible, 5):
+            score += 0.10
         default:
             break
         }
@@ -235,9 +242,10 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring,
 
     private func evaluateExperienceFit(practice: Practice, context: RecommendationContext) -> Double {
         switch (context.experience, practice.id) {
-        case (.beginner, 1), (.beginner, 2), (.beginner, 3):
+        case (.brandNew, 1), (.brandNew, 2), (.brandNew, 3),
+             (.triedFewTimes, 1), (.triedFewTimes, 2), (.triedFewTimes, 3):
             return 0.95
-        case (.beginner, 4):
+        case (.brandNew, 4), (.triedFewTimes, 4):
             return 0.45
         case (.occasional, _):
             return 0.80

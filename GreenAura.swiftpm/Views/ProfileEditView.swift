@@ -24,9 +24,12 @@ struct ProfileEditView: View {
     @State private var showPhotoOptions = false
     @State private var currentAvatarImage: UIImage?
     @State private var showPrivacySheet = false
+    @State private var showRetakeQuestionnaire = false
     @State private var showRerunOnboardingAlert = false
     @State private var showResetAlert = false
     @State private var showNotificationDeniedAlert = false
+
+    @Query(sort: \QuestionnaireSnapshot.completedAt, order: .reverse) private var snapshots: [QuestionnaireSnapshot]
 
     var body: some View {
         NavigationStack {
@@ -136,15 +139,28 @@ struct ProfileEditView: View {
                     // Privacy, Onboarding & Data Controls
                     VStack(spacing: 12) {
                         Button {
-                            showPrivacySheet = true
+                            showRetakeQuestionnaire = true
                         } label: {
-                            Label("View Privacy & Wellness Info", systemImage: "lock.shield")
+                            Label("Retake Wellness Questionnaire", systemImage: "slider.horizontal.3")
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                                 .padding()
                                 .background(AuraTheme.subtleSurface)
                                 .foregroundStyle(AuraTheme.primaryGreen)
                                 .clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
+
+                        Button {
+                            showPrivacySheet = true
+                        } label: {
+                            Label("View Privacy & Wellness Info", systemImage: "lock.shield")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(AuraTheme.cardBackground)
+                                .foregroundStyle(.primary)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(AuraTheme.borderSubtle, lineWidth: 1))
                         }
 
                         Button {
@@ -210,6 +226,13 @@ struct ProfileEditView: View {
             if let newValue {
                 currentAvatarImage = newValue
             }
+        }
+        .sheet(isPresented: $showRetakeQuestionnaire) {
+            QuestionnaireFlowView(
+                profile: profile,
+                existingSnapshot: snapshots.first,
+                isPresentedAsSheet: true
+            )
         }
         .sheet(isPresented: $showPrivacySheet) {
             NavigationStack {

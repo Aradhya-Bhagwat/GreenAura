@@ -73,8 +73,8 @@ let allPractices: [Practice] = [
         importance: "Heartfulness is a gentle journey into the heart. Place awareness on the heart center to settle emotions and find clarity.\n\nHow to Practice:\n1. Sit comfortably.\n2. Focus on the heart.\n3. Breathe slowly.\n4. Observe emotions gently.\n5. Stay still for 5 minutes.",
         imageName: "img_heartfulness",
         category: "Healing",
-        activityType: .heartCalm,
-        supportedGoals: [.emotionalBalance, .stressRelief, .calmMind, .betterSleep],
+        activityType: .guidedMeditation,
+        supportedGoals: [.emotionalBalance, .stressRelief, .buildHabit, .betterSleep],
         cadence: BreathingCadence(
             inhaleSeconds: 4.0,
             holdAfterInhaleSeconds: 1.0,
@@ -97,7 +97,7 @@ let allPractices: [Practice] = [
         imageName: "img_talking_plants",
         category: "Connection",
         activityType: .natureConnection,
-        supportedGoals: [.natureConnection, .stressRelief, .emotionalBalance, .calmMind],
+        supportedGoals: [.natureConnection, .stressRelief, .emotionalBalance, .screenBreak],
         cadence: BreathingCadence(
             inhaleSeconds: 4.0,
             holdAfterInhaleSeconds: 0.5,
@@ -110,7 +110,7 @@ let allPractices: [Practice] = [
             restCue: "Simply be together"
         ),
         requiresTeenOrAdult: false,
-        childFriendlySummary: "Sit beside a plant or tree outside, gently touch a leaf, and whisper how your day went while breathing slowly."
+        childFriendlySummary: "Sit beside a plant or tree outside, gently touch a leaf, and notice how calmly you breathe together."
     ),
     Practice(
         id: 3,
@@ -120,7 +120,7 @@ let allPractices: [Practice] = [
         imageName: "img_brahmari",
         category: "Calm",
         activityType: .hummingSound,
-        supportedGoals: [.stressRelief, .calmMind, .betterSleep, .focus],
+        supportedGoals: [.stressRelief, .betterSleep, .focus, .screenBreak],
         cadence: BreathingCadence(
             inhaleSeconds: 3.5,
             holdAfterInhaleSeconds: 0.5,
@@ -143,7 +143,7 @@ let allPractices: [Practice] = [
         imageName: "img_kapalbhati",
         category: "Energy",
         activityType: .energizingBreath,
-        supportedGoals: [.dailyEnergy, .focus],
+        supportedGoals: [.dailyEnergy, .focus, .screenBreak],
         cadence: BreathingCadence(
             inhaleSeconds: 1.5,
             holdAfterInhaleSeconds: 0.0,
@@ -166,7 +166,7 @@ let allPractices: [Practice] = [
         imageName: "img_anulom",
         category: "Balance",
         activityType: .quietBreathing,
-        supportedGoals: [.focus, .emotionalBalance, .stressRelief, .calmMind, .dailyEnergy],
+        supportedGoals: [.focus, .emotionalBalance, .stressRelief, .buildHabit, .dailyEnergy],
         cadence: BreathingCadence(
             inhaleSeconds: 4.0,
             holdAfterInhaleSeconds: 1.0,

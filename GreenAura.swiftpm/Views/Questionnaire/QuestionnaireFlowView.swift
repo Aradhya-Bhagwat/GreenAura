@@ -5,10 +5,7 @@ import SwiftUI
 struct QuestionnaireFlowView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @Environment(NotificationManager.self) private var notificationManager
-
-    @Query(sort: \ScheduledRoutine.scheduledDate) private var existingRoutines: [ScheduledRoutine]
-    @Query(sort: \SessionRecord.startedAt, order: .reverse) private var sessionRecords: [SessionRecord]
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     let profile: UserProfile
     let existingSnapshot: QuestionnaireSnapshot?
@@ -32,14 +29,20 @@ struct QuestionnaireFlowView: View {
         )
     }
 
+    private var disableMotion: Bool {
+        systemReduceMotion || profile.reduceMotionEnabled
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // Top bar with Back, Progress, and Skip
             VStack(spacing: 12) {
                 HStack {
-                    if viewModel.currentStep != .routineAndTime {
+                    if viewModel.currentStepIndex > 0 {
                         Button {
-                            withAnimation { viewModel.goBack() }
+                            performTransition {
+                                viewModel.goBack(modelContext: modelContext)
+                            }
                         } label: {
                             Image(systemName: "chevron.left")
                                 .padding(10)
@@ -47,7 +50,7 @@ struct QuestionnaireFlowView: View {
                                 .clipShape(Circle())
                         }
                         .foregroundStyle(.primary)
-                        .accessibilityLabel("Previous step")
+                        .accessibilityLabel("Previous question")
                     } else if isPresentedAsSheet {
                         Button("Cancel") { dismiss() }
                             .foregroundStyle(.secondary)
@@ -57,7 +60,7 @@ struct QuestionnaireFlowView: View {
 
                     Spacer()
 
-                    Text("Step \(viewModel.currentStep.rawValue + 1) of \(QuestionnaireViewModel.Step.allCases.count)")
+                    Text("Step \(viewModel.currentStepIndex + 1) of \(viewModel.activeSteps.count)")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
@@ -65,8 +68,8 @@ struct QuestionnaireFlowView: View {
 
                     if viewModel.currentStep.isOptional {
                         Button("Skip") {
-                            withAnimation {
-                                viewModel.skipOptionalStep(sessionRecords: sessionRecords)
+                            performTransition {
+                                viewModel.skipOptionalStep(modelContext: modelContext)
                             }
                         }
                         .font(.subheadline.weight(.medium))
@@ -78,24 +81,35 @@ struct QuestionnaireFlowView: View {
 
                 ProgressView(value: viewModel.progressFraction)
                     .tint(AuraTheme.primaryGreen)
+                    .accessibilityLabel("Questionnaire progress \(Int(viewModel.progressFraction * 100)) percent")
             }
             .padding(.horizontal, 24)
             .padding(.top, 14)
             .padding(.bottom, 10)
 
             ScrollView {
-                Group {
+                VStack(alignment: .leading, spacing: 16) {
                     switch viewModel.currentStep {
-                    case .routineAndTime:
-                        RoutineAndTimeStepView(viewModel: viewModel)
-                    case .goals:
-                        GoalsStepView(viewModel: viewModel)
+                    case .focusGoals:
+                        FocusGoalsStepView(viewModel: viewModel)
+                    case .lifestyleBranch:
+                        LifestyleBranchStepView(viewModel: viewModel)
+                    case .timeAndSchedule:
+                        TimeAndScheduleStepView(viewModel: viewModel)
+                    case .adultChallengeWindow:
+                        AdultChallengeWindowStepView(viewModel: viewModel)
                     case .activitiesAndExperience:
                         ActivitiesAndExperienceStepView(viewModel: viewModel)
                     case .currentFeeling:
                         CurrentFeelingStepView(viewModel: viewModel)
                     case .planPreview:
                         PlanPreviewStepView(viewModel: viewModel)
+                    }
+
+                    if let message = viewModel.validationMessage {
+                        Text(message)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.red)
                     }
                 }
                 .padding(24)
@@ -104,22 +118,20 @@ struct QuestionnaireFlowView: View {
             // Primary Bottom CTA
             Button {
                 if viewModel.currentStep == .planPreview {
-                    viewModel.saveQuestionnaireAndApplyPlan(
+                    _ = viewModel.completeQuestionnaire(
                         profile: profile,
-                        existingRoutines: existingRoutines,
-                        modelContext: modelContext,
-                        notificationManager: notificationManager
+                        modelContext: modelContext
                     )
                     if isPresentedAsSheet {
                         dismiss()
                     }
                 } else {
-                    withAnimation {
-                        viewModel.goNext(sessionRecords: sessionRecords)
+                    performTransition {
+                        viewModel.goNext(modelContext: modelContext)
                     }
                 }
             } label: {
-                Text(viewModel.currentStep == .planPreview ? "Save My Plan" : "Continue")
+                Text(viewModel.currentStep == .planPreview ? "Continue to GreenAura" : "Continue")
                     .font(.headline.bold())
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -131,5 +143,15 @@ struct QuestionnaireFlowView: View {
             .padding(.vertical, 16)
         }
         .background(AuraTheme.background.ignoresSafeArea())
+    }
+
+    private func performTransition(_ updates: () -> Void) {
+        if disableMotion {
+            updates()
+        } else {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                updates()
+            }
+        }
     }
 }

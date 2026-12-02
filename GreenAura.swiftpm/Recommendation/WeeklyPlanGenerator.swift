@@ -15,7 +15,7 @@ struct WeeklyPlanGenerator: Sendable {
         )
 
         switch (context.ageGroup, context.experience) {
-        case (.child, _), (_, .beginner):
+        case (.child, _), (_, .brandNew), (_, .triedFewTimes):
             // 3 gentle anchor days + 1 weekend nature pause to build habit without pressure.
             return [
                 PlanDraft(
