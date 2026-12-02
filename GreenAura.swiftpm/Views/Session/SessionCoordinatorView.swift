@@ -48,6 +48,7 @@ struct SessionCoordinatorView: View {
                     practice: practice,
                     durationMinutes: durationMinutes,
                     soundscapeEnabled: soundscapeEnabled,
+                    initialShowGuidance: profile?.audioGuidanceEnabled ?? true,
                     reduceMotionPreference: profile?.reduceMotionEnabled ?? false,
                     onCancelSession: {
                         dismiss()

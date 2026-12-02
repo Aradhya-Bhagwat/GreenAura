@@ -174,7 +174,8 @@ struct PlanFlowView: View {
         modelContext.insert(routine)
         try? modelContext.save()
 
-        if profiles.first?.notificationsEnabled ?? true {
+        let profile = profiles.first
+        if (profile?.notificationsEnabled ?? false) && (profile?.gentleRemindersEnabled ?? true) {
             notificationManager.scheduleNotifications(for: routine)
         }
         dismiss()

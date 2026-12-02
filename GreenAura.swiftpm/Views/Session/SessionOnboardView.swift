@@ -182,6 +182,8 @@ struct SessionOnboardView: View {
         .padding(.top, 12)
         .background(AuraTheme.background.ignoresSafeArea())
         .onAppear {
+            soundscapeEnabled = profile?.audioGuidanceEnabled ?? true
+
             if let initialPractice, eligiblePractices.contains(initialPractice) {
                 selectedPractice = initialPractice
             } else if let first = eligiblePractices.first {

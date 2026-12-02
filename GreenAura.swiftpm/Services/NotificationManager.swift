@@ -7,14 +7,22 @@ import UserNotifications
 final class NotificationManager {
     var authorizationStatus: UNAuthorizationStatus = .notDetermined
 
+    /// Prevents `UNUserNotificationCenter.current()` crashes when running inside unbundled test harnesses.
+    private var notificationCenter: UNUserNotificationCenter? {
+        guard Bundle.main.bundleIdentifier != nil else { return nil }
+        return UNUserNotificationCenter.current()
+    }
+
     func refreshAuthorizationStatus() async {
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard let center = notificationCenter else { return }
+        let settings = await center.notificationSettings()
         authorizationStatus = settings.authorizationStatus
     }
 
     func requestPermission() async -> Bool {
+        guard let center = notificationCenter else { return false }
         do {
-            let granted = try await UNUserNotificationCenter.current()
+            let granted = try await center
                 .requestAuthorization(options: [.alert, .badge, .sound])
             await refreshAuthorizationStatus()
             return granted
@@ -26,7 +34,7 @@ final class NotificationManager {
     }
 
     func scheduleNotifications(for routine: ScheduledRoutine) {
-        let center = UNUserNotificationCenter.current()
+        guard let center = notificationCenter else { return }
         cancelNotifications(for: routine.id)
         guard routine.isActive else { return }
 
@@ -87,9 +95,9 @@ final class NotificationManager {
     }
 
     func cancelNotifications(for routineID: UUID) {
+        guard let center = notificationCenter else { return }
         let prefix = routineID.uuidString
         Task {
-            let center = UNUserNotificationCenter.current()
             let requests = await center.pendingNotificationRequests()
             let matching = requests.map(\.identifier).filter { $0.hasPrefix(prefix) }
             if !matching.isEmpty {
@@ -105,7 +113,7 @@ final class NotificationManager {
     }
 
     func cancelAllNotifications() {
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        notificationCenter?.removeAllPendingNotificationRequests()
     }
 
     private func makeRequest(

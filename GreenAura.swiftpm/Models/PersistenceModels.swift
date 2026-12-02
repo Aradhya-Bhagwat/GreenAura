@@ -10,6 +10,8 @@ final class UserProfile {
     var genderRaw: String
     var guardianConfirmed: Bool
     var reduceMotionEnabled: Bool
+    var audioGuidanceEnabled: Bool
+    var gentleRemindersEnabled: Bool
     var notificationsEnabled: Bool
     var optInReflectionInsights: Bool
     var avatarFilename: String?
@@ -25,6 +27,8 @@ final class UserProfile {
         gender: GenderOption = .preferNotToSay,
         guardianConfirmed: Bool = false,
         reduceMotionEnabled: Bool = false,
+        audioGuidanceEnabled: Bool = true,
+        gentleRemindersEnabled: Bool = true,
         notificationsEnabled: Bool = false,
         optInReflectionInsights: Bool = false,
         avatarFilename: String? = nil,
@@ -39,6 +43,8 @@ final class UserProfile {
         self.genderRaw = gender.rawValue
         self.guardianConfirmed = guardianConfirmed
         self.reduceMotionEnabled = reduceMotionEnabled
+        self.audioGuidanceEnabled = audioGuidanceEnabled
+        self.gentleRemindersEnabled = gentleRemindersEnabled
         self.notificationsEnabled = notificationsEnabled
         self.optInReflectionInsights = optInReflectionInsights
         self.avatarFilename = avatarFilename

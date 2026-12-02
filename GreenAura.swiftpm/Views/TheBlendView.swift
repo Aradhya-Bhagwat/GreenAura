@@ -22,7 +22,6 @@ struct TheBlendView: View {
     @State private var showPlanFlow = false
     @State private var showQuickBreath = false
     @State private var isProfileEditPresented = false
-    @State private var showRetakeQuestionnaire = false
     @State private var showAuraInfo = false
     @State private var launchRequest: SessionLaunchRequest?
 
@@ -84,18 +83,7 @@ struct TheBlendView: View {
         }
         .sheet(isPresented: $isProfileEditPresented) {
             if let profile {
-                ProfileEditView(profile: profile) {
-                    showRetakeQuestionnaire = true
-                }
-            }
-        }
-        .sheet(isPresented: $showRetakeQuestionnaire) {
-            if let profile {
-                QuestionnaireFlowView(
-                    profile: profile,
-                    existingSnapshot: snapshots.first,
-                    isPresentedAsSheet: true
-                )
+                ProfileEditView(profile: profile)
             }
         }
         .fullScreenCover(isPresented: $showQuickBreath) {
@@ -121,7 +109,7 @@ struct TheBlendView: View {
         }
         .onAppear {
             Task {
-                if profile?.notificationsEnabled ?? true {
+                if (profile?.notificationsEnabled ?? false) && (profile?.gentleRemindersEnabled ?? true) {
                     let granted = await notificationManager.requestPermission()
                     if granted {
                         notificationManager.rescheduleAll(routines: routines)

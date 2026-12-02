@@ -6,7 +6,6 @@ struct ContentView: View {
     @Environment(AppNavigationState.self) private var navigationState
     @Environment(\.modelContext) private var modelContext
     @Query private var profiles: [UserProfile]
-    @Query(sort: \QuestionnaireSnapshot.completedAt, order: .reverse) private var snapshots: [QuestionnaireSnapshot]
 
     private var activeProfile: UserProfile? {
         profiles.first
@@ -17,9 +16,8 @@ struct ContentView: View {
             if let profile = activeProfile {
                 if !profile.hasCompletedOnboarding {
                     OnboardingView(profile: profile)
-                } else if !profile.hasCompletedQuestionnaire {
-                    QuestionnaireFlowView(profile: profile, existingSnapshot: snapshots.first)
                 } else {
+                    // Milestone 3 insertion point: check `!profile.hasCompletedQuestionnaire` here.
                     @Bindable var nav = navigationState
                     TabView(selection: $nav.selectedTab) {
                         TheBlendView()
@@ -44,7 +42,9 @@ struct ContentView: View {
 
     private func ensureProfileExists() {
         guard profiles.isEmpty else { return }
-        let profile = UserProfile()
+        // Preserve returning GreenAura 1.0 users who already completed legacy onboarding.
+        let legacyCompleted = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+        let profile = UserProfile(hasCompletedOnboarding: legacyCompleted)
         modelContext.insert(profile)
         try? modelContext.save()
     }

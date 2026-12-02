@@ -9,24 +9,65 @@ struct OnboardingView: View {
     let profile: UserProfile
     @State private var viewModel = OnboardingViewModel()
     @State private var isSaving = false
+    @State private var didLoadProfile = false
 
     var body: some View {
         VStack(spacing: 0) {
+            if viewModel.currentStep != .welcomeSlides {
+                stepProgressHeader
+            }
+
             switch viewModel.currentStep {
             case .welcomeSlides:
                 welcomeSlidesStep
-            case .ageAndProfile:
-                ageAndProfileStep
-            case .comfortAndPrivacy:
+
+            case .ageSelection:
+                ageSelectionStep
+
+            case .ageIntroduction:
+                AgeIntroductionView(
+                    ageGroup: viewModel.selectedAgeGroup,
+                    onBack: { withAnimation { viewModel.currentStep = .ageSelection } },
+                    onContinue: { withAnimation { viewModel.currentStep = .privacyConsent } }
+                )
+
+            case .privacyConsent:
                 PrivacyConsentView(
+                    profile: profile,
+                    viewModel: viewModel,
+                    onBack: { withAnimation { viewModel.currentStep = .ageIntroduction } },
+                    onContinue: { withAnimation { viewModel.currentStep = .accessibilityPreferences } }
+                )
+
+            case .accessibilityPreferences:
+                AccessibilityPreferencesView(
                     viewModel: viewModel,
                     isSaving: isSaving,
-                    onBack: { withAnimation { viewModel.currentStep = .ageAndProfile } },
+                    onBack: { withAnimation { viewModel.currentStep = .privacyConsent } },
                     onComplete: finishOnboarding
                 )
             }
         }
         .background(AuraTheme.background.ignoresSafeArea())
+        .onAppear {
+            guard !didLoadProfile else { return }
+            viewModel.load(from: profile)
+            didLoadProfile = true
+        }
+    }
+
+    private var stepProgressHeader: some View {
+        let total = OnboardingViewModel.Step.allCases.count - 1
+        let current = max(1, viewModel.currentStep.rawValue)
+        return VStack(spacing: 6) {
+            ProgressView(value: Double(current), total: Double(total))
+                .tint(AuraTheme.primaryGreen)
+            Text("Setup \(current) of \(total)")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 12)
     }
 
     private var welcomeSlidesStep: some View {
@@ -34,7 +75,7 @@ struct OnboardingView: View {
             HStack {
                 Spacer()
                 Button("Skip to Setup") {
-                    withAnimation { viewModel.currentStep = .ageAndProfile }
+                    withAnimation { viewModel.currentStep = .ageSelection }
                 }
                 .foregroundStyle(.secondary)
                 .padding(.trailing, 24)
@@ -52,14 +93,14 @@ struct OnboardingView: View {
                 OnboardingPageView(
                     imageName: "start_2",
                     title: "The Blend",
-                    description: "Personalized mindfulness routines shaped around your rhythm, age, and energy."
+                    description: "Mindful sessions crafted around your rhythm, age, and everyday well-being."
                 )
                 .tag(1)
 
                 OnboardingPageView(
                     imageName: "start_3",
                     title: "Moments",
-                    description: "Each pause leaves a trace—capture reflections and watch your branch grow."
+                    description: "Each pause with nature leaves a trace. Here, your personal story gently unfolds."
                 )
                 .tag(2)
             }
@@ -70,10 +111,10 @@ struct OnboardingView: View {
                 if viewModel.slideIndex < 2 {
                     withAnimation { viewModel.slideIndex += 1 }
                 } else {
-                    withAnimation { viewModel.currentStep = .ageAndProfile }
+                    withAnimation { viewModel.currentStep = .ageSelection }
                 }
             } label: {
-                Text(viewModel.slideIndex == 2 ? "Personalize Your Space" : "Next")
+                Text(viewModel.slideIndex == 2 ? "Begin Your Journey" : "Next")
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -86,9 +127,9 @@ struct OnboardingView: View {
         }
     }
 
-    private var ageAndProfileStep: some View {
+    private var ageSelectionStep: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 22) {
                 HStack {
                     Button {
                         withAnimation { viewModel.currentStep = .welcomeSlides }
@@ -104,9 +145,9 @@ struct OnboardingView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Who is GreenAura for today?")
+                    Text("Who is GreenAura supporting?")
                         .font(.title2.bold())
-                    Text("We tailor language, session lengths, and safety settings to fit your stage of life.")
+                    Text("Choose an age group so GreenAura speaks in the right voice and applies thoughtful safeguards.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -158,11 +199,12 @@ struct OnboardingView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("\(group.displayName), \(group.ageRangeLabel)")
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(viewModel.selectedAgeGroup == .child ? "First Name or Nickname (Optional)" : "What should we call you? (Optional)")
+                    Text(viewModel.selectedAgeGroup == .child ? "First Name or Nickname (Optional)" : "Preferred Name (Optional)")
                         .font(.subheadline.weight(.semibold))
 
                     TextField("Enter a first name or nickname", text: $viewModel.name)
@@ -185,7 +227,7 @@ struct OnboardingView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
 
                 Button {
-                    withAnimation { viewModel.currentStep = .comfortAndPrivacy }
+                    withAnimation { viewModel.currentStep = .ageIntroduction }
                 } label: {
                     Text("Continue")
                         .font(.headline.bold())
@@ -195,7 +237,6 @@ struct OnboardingView: View {
                         .background(AuraTheme.deepCTA)
                         .clipShape(RoundedRectangle(cornerRadius: AuraTheme.buttonCornerRadius))
                 }
-                .padding(.top, 6)
             }
             .padding(24)
         }

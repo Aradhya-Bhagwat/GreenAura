@@ -7,6 +7,7 @@ struct SessionStartView: View {
     let practice: Practice
     let durationMinutes: Int
     let soundscapeEnabled: Bool
+    var initialShowGuidance: Bool = true
     let reduceMotionPreference: Bool
     var onCancelSession: () -> Void
     var onCompleteSession: (_ startedAt: Date, _ actualSeconds: Int) -> Void
@@ -186,6 +187,7 @@ struct SessionStartView: View {
     }
 
     private func startSession() {
+        showGuidanceSteps = initialShowGuidance
         sessionStartDate = Date()
         timeRemaining = max(1, durationMinutes * 60)
         if soundscapeEnabled {
