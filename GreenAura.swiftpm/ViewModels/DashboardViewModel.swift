@@ -1,12 +1,38 @@
 import Foundation
 import Observation
+import SwiftData
+
+struct WeeklyProgressSummary: Sendable, Equatable {
+    let scheduledCount: Int
+    let attendedScheduledCount: Int
+    let totalCompletedThisWeek: Int
+    let totalMinutesThisWeek: Int
+    let resonanceFraction: Double?
+}
+
+struct QuickWellnessAction: Identifiable, Sendable {
+    enum Kind: Sendable {
+        case quickBreath
+        case practice(Practice)
+    }
+
+    let id: String
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let kind: Kind
+}
 
 struct WellnessInsightsSummary: Sendable {
     let completedSessionsCount: Int
     let totalMindfulMinutes: Int
+    let weeklySessionsCount: Int
+    let weeklyMinutes: Int
+    let preferredCategoriesText: String?
     let favoritePracticeName: String?
+    let activeDaysThisWeek: Int
+    let consistencyText: String
     let positiveShiftRateText: String?
-    let engineModeLabel: String
 }
 
 @Observable
@@ -29,10 +55,20 @@ final class DashboardViewModel {
         }
 
         let name = profile?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if name.isEmpty {
-            return prefix
+        return name.isEmpty ? prefix : "\(prefix), \(name)"
+    }
+
+    func supportiveSubtitle(for ageGroup: AgeGroup, now: Date = Date()) -> String {
+        let hour = Calendar.current.component(.hour, from: now)
+        switch (ageGroup, hour) {
+        case (.child, 5..<12): return "Ready for a gentle morning nature breath?"
+        case (.child, 12..<18): return "Take a peaceful little pause whenever you like."
+        case (.child, _): return "Time to wind down gently before rest."
+        case (_, 5..<12): return "Start gently—even two mindful minutes set the tone."
+        case (_, 12..<17): return "A brief pause can refresh your focus mid-day."
+        case (_, 17..<22): return "Let the busyness of the day settle at your own pace."
+        default: return "Quiet moments are always here when you need them."
         }
-        return "\(prefix), \(name)"
     }
 
     func recommendations(
@@ -54,6 +90,92 @@ final class DashboardViewModel {
         return provider.recommendPractices(for: context)
     }
 
+    func generateAndSaveWeeklyPlan(
+        profile: UserProfile,
+        snapshot: QuestionnaireSnapshot?,
+        existingRoutines: [ScheduledRoutine],
+        records: [SessionRecord],
+        modelContext: ModelContext,
+        notificationManager: NotificationManager
+    ) {
+        let context = RecommendationContext(
+            profile: profile,
+            snapshot: snapshot,
+            sessionRecords: records
+        )
+        let drafts = provider.buildWeeklyPlan(for: context)
+        guard !drafts.isEmpty else { return }
+
+        for routine in existingRoutines {
+            notificationManager.cancelNotifications(for: routine.id)
+            modelContext.delete(routine)
+        }
+
+        let calendar = Calendar.current
+        for draft in drafts {
+            let scheduledDate = calendar.date(
+                bySettingHour: draft.hour,
+                minute: draft.minute,
+                second: 0,
+                of: Date()
+            ) ?? Date()
+
+            let routine = ScheduledRoutine(
+                title: draft.title,
+                practiceId: draft.practice.id,
+                scheduleType: .repetitive,
+                scheduledDate: scheduledDate,
+                repeatWeekdays: draft.weekdays,
+                durationMinutes: draft.durationMinutes,
+                isActive: true,
+                recommendationReason: draft.reasonSummary
+            )
+            modelContext.insert(routine)
+
+            if profile.notificationsEnabled && profile.gentleRemindersEnabled {
+                notificationManager.scheduleNotifications(for: routine)
+            }
+        }
+
+        try? modelContext.save()
+    }
+
+    func quickActivities(for ageGroup: AgeGroup) -> [QuickWellnessAction] {
+        var actions: [QuickWellnessAction] = [
+            QuickWellnessAction(
+                id: "quick-breath",
+                title: "Quick Breath",
+                subtitle: "1-min calm reset",
+                systemImage: "wind",
+                kind: .quickBreath
+            )
+        ]
+
+        let eligible = AgeSafetyPolicy.eligiblePractices(for: ageGroup)
+        let quickDescriptions: [Int: (title: String, subtitle: String, icon: String)] = [
+            1: ("Guided Calm", "Heartfulness", "heart.circle.fill"),
+            2: ("Nature Pause", "Bio-Dialogue", "leaf.circle.fill"),
+            3: ("Sound Relax", "Brahmari", "waveform.circle.fill"),
+            5: ("Mindful Break", "Anulom Vilom", "lungs.fill"),
+            4: ("Energy Breath", "Kapalbhati", "sun.max.fill")
+        ]
+
+        for practice in eligible {
+            if let meta = quickDescriptions[practice.id] {
+                actions.append(
+                    QuickWellnessAction(
+                        id: "practice-\(practice.id)",
+                        title: meta.title,
+                        subtitle: meta.subtitle,
+                        systemImage: meta.icon,
+                        kind: .practice(practice)
+                    )
+                )
+            }
+        }
+        return actions
+    }
+
     func nextUpcomingRoutine(from routines: [ScheduledRoutine], now: Date = Date()) -> ScheduledRoutine? {
         let todayKey = now.dayKey
         let activePendingToday = routines.filter { routine in
@@ -62,15 +184,82 @@ final class DashboardViewModel {
         return activePendingToday.first ?? routines.first(where: \.isActive)
     }
 
+    func weeklyProgressSummary(
+        routines: [ScheduledRoutine],
+        records: [SessionRecord],
+        referenceDate: Date = Date()
+    ) -> WeeklyProgressSummary {
+        let weekDates = fetchCurrentWeek(from: referenceDate)
+        let weekKeys = Set(weekDates.map(\.dayKey))
+
+        var scheduledCount = 0
+        var attendedScheduledCount = 0
+
+        for date in weekDates {
+            let key = date.dayKey
+            for routine in routines {
+                if routine.status(for: date, now: referenceDate) != nil {
+                    scheduledCount += 1
+                    if routine.attendedDateKeys.contains(key) {
+                        attendedScheduledCount += 1
+                    }
+                }
+            }
+        }
+
+        let completedThisWeek = records.filter { record in
+            record.completed && weekKeys.contains(record.startedAt.dayKey)
+        }
+        let totalMinutes = completedThisWeek.reduce(0) { $0 + max(1, $1.actualDurationSeconds / 60) }
+
+        let fraction: Double? = scheduledCount > 0
+            ? min(1.0, Double(attendedScheduledCount) / Double(scheduledCount))
+            : nil
+
+        return WeeklyProgressSummary(
+            scheduledCount: scheduledCount,
+            attendedScheduledCount: attendedScheduledCount,
+            totalCompletedThisWeek: completedThisWeek.count,
+            totalMinutesThisWeek: totalMinutes,
+            resonanceFraction: fraction
+        )
+    }
+
     func insightsSummary(
         from records: [SessionRecord],
-        ageGroup: AgeGroup
+        ageGroup: AgeGroup,
+        now: Date = Date()
     ) -> WellnessInsightsSummary {
         let completed = records.filter(\.completed)
         let totalMinutes = completed.reduce(0) { $0 + max(1, $1.actualDurationSeconds / 60) }
 
+        let weekKeys = Set(fetchCurrentWeek(from: now).map(\.dayKey))
+        let weeklyCompleted = completed.filter { weekKeys.contains($0.startedAt.dayKey) }
+        let weeklyMinutes = weeklyCompleted.reduce(0) { $0 + max(1, $1.actualDurationSeconds / 60) }
+        let activeDaysThisWeek = Set(weeklyCompleted.map { $0.startedAt.dayKey }).count
+
         let counts = Dictionary(grouping: completed, by: \.practiceName).mapValues(\.count)
         let favorite = counts.max(by: { $0.value < $1.value })?.key
+
+        let categoryCounts = completed.reduce(into: [String: Int]()) { acc, record in
+            if let category = Practice.find(byID: record.practiceId)?.category {
+                acc[category, default: 0] += 1
+            }
+        }
+        let topCategories = categoryCounts
+            .sorted { $0.value > $1.value }
+            .prefix(2)
+            .map(\.key)
+        let preferredCategoriesText = topCategories.isEmpty ? nil : topCategories.joined(separator: " • ")
+
+        let consistencyText: String
+        if completed.isEmpty {
+            consistencyText = "Complete your first session to begin tracking your weekly rhythm."
+        } else if activeDaysThisWeek == 0 {
+            consistencyText = "You have \(completed.count) saved \(completed.count == 1 ? "session" : "sessions")—any day is a good day to return."
+        } else {
+            consistencyText = "Practised on \(activeDaysThisWeek) \(activeDaysThisWeek == 1 ? "day" : "days") this week (\(weeklyCompleted.count) \(weeklyCompleted.count == 1 ? "session" : "sessions"))."
+        }
 
         let deltas = completed.compactMap { record -> Int? in
             guard let pre = record.preMood, let post = record.postMood else { return nil }
@@ -83,7 +272,7 @@ final class DashboardViewModel {
             let pct = Int((Double(improvedCount) / Double(deltas.count)) * 100)
             shiftText = ageGroup == .child
                 ? "You felt calmer or brighter after \(pct)% of check-ins."
-                : "Felt calmer or steadier after \(pct)% of tracked check-ins."
+                : "Reported feeling steadier or calmer after \(pct)% of check-ins."
         } else {
             shiftText = nil
         }
@@ -91,9 +280,13 @@ final class DashboardViewModel {
         return WellnessInsightsSummary(
             completedSessionsCount: completed.count,
             totalMindfulMinutes: totalMinutes,
+            weeklySessionsCount: weeklyCompleted.count,
+            weeklyMinutes: weeklyMinutes,
+            preferredCategoriesText: preferredCategoriesText,
             favoritePracticeName: favorite,
-            positiveShiftRateText: shiftText,
-            engineModeLabel: "Tailored privately on your device around your preferences and feedback."
+            activeDaysThisWeek: activeDaysThisWeek,
+            consistencyText: consistencyText,
+            positiveShiftRateText: shiftText
         )
     }
 
@@ -115,6 +308,7 @@ final class DashboardViewModel {
 
     func calculateAuraPercentage(
         routines: [ScheduledRoutine],
+        records: [SessionRecord] = [],
         referenceDate: Date,
         includingRoutineID: UUID? = nil
     ) -> Double {
@@ -140,11 +334,25 @@ final class DashboardViewModel {
             }
         }
 
-        guard totalScheduledCount > 0 else { return 0 }
-        return Double(totalAttendedCount) / Double(totalScheduledCount)
+        if totalScheduledCount > 0 {
+            return min(1.0, Double(totalAttendedCount) / Double(totalScheduledCount))
+        }
+
+        // If user has no scheduled routines yet, reflect actual unscheduled weekly activity honestly (up to 5/week).
+        let weekKeys = Set(weekDates.map(\.dayKey))
+        let completedThisWeek = records.filter { $0.completed && weekKeys.contains($0.startedAt.dayKey) }.count
+        guard completedThisWeek > 0 else { return 0 }
+        return min(1.0, Double(completedThisWeek) / 5.0)
     }
 
-    func auraMotivation(for pct: Double, ageGroup: AgeGroup) -> String {
+    func auraMotivation(for progress: WeeklyProgressSummary, ageGroup: AgeGroup) -> String {
+        if progress.totalCompletedThisWeek == 0 && progress.scheduledCount == 0 {
+            return ageGroup == .child
+                ? "Your green aura grows gently with every peaceful breath."
+                : "Your journey begins with a single mindful breath."
+        }
+
+        let pct = progress.resonanceFraction ?? min(1.0, Double(progress.totalCompletedThisWeek) / 5.0)
         if ageGroup == .child {
             if pct >= 1.0 { return "Super Nature Star! Your green aura is glowing bright! ✨" }
             if pct >= 0.6 { return "Growing Strong! Keep taking peaceful breaths. 🌱" }
@@ -157,6 +365,6 @@ final class DashboardViewModel {
         if pct >= 0.6 { return "Flowing Vitality: Your daily rhythm is taking root. 🌊" }
         if pct >= 0.4 { return "Deepening Roots: You're building a calm foundation. 🪵" }
         if pct >= 0.2 { return "Gentle Awakening: Small mindful steps add up. 🌱" }
-        return "Your journey begins with a single breath. 🌬️"
+        return "Every mindful pause nurtures your calm. 🌬️"
     }
 }
