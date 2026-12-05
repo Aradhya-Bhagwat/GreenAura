@@ -46,6 +46,7 @@ struct SessionCoordinatorView: View {
             case let .active(practice, durationMinutes, beforeImage, preMood, soundscapeEnabled):
                 SessionStartView(
                     practice: practice,
+                    ageGroup: profile?.ageGroup ?? .adult,
                     durationMinutes: durationMinutes,
                     soundscapeEnabled: soundscapeEnabled,
                     initialShowGuidance: profile?.audioGuidanceEnabled ?? true,

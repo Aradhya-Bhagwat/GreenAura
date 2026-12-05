@@ -5,6 +5,7 @@ struct SessionStartView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     let practice: Practice
+    var ageGroup: AgeGroup = .adult
     let durationMinutes: Int
     let soundscapeEnabled: Bool
     var initialShowGuidance: Bool = true
@@ -27,11 +28,20 @@ struct SessionStartView: View {
         systemReduceMotion || reduceMotionPreference
     }
 
+    private var totalSeconds: Int {
+        max(1, durationMinutes * 60)
+    }
+
+    private var sessionProgress: Double {
+        let elapsed = max(0, totalSeconds - timeRemaining)
+        return min(1.0, Double(elapsed) / Double(totalSeconds))
+    }
+
     var body: some View {
         ZStack {
             AuraTheme.sessionCanvas.ignoresSafeArea()
 
-            VStack(spacing: 24) {
+            VStack(spacing: 20) {
                 HStack {
                     Button {
                         audioManager.toggleMute()
@@ -53,7 +63,7 @@ struct SessionStartView: View {
                             .foregroundStyle(.white.opacity(0.9))
                         Text(practice.category)
                             .font(.caption2)
-                            .foregroundStyle(.mint.opacity(0.8))
+                            .foregroundStyle(.mint.opacity(0.85))
                     }
 
                     Spacer()
@@ -72,6 +82,11 @@ struct SessionStartView: View {
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 12)
+
+                ProgressView(value: sessionProgress)
+                    .tint(.mint)
+                    .padding(.horizontal, 32)
+                    .accessibilityLabel("Session progress \(Int(sessionProgress * 100)) percent")
 
                 Spacer()
 
@@ -93,7 +108,7 @@ struct SessionStartView: View {
                     if showGuidanceSteps {
                         Text(currentGuidedStep)
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.65))
+                            .foregroundStyle(.white.opacity(0.70))
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 36)
                     }
@@ -106,32 +121,38 @@ struct SessionStartView: View {
 
                 Spacer()
 
-                HStack(spacing: 16) {
-                    Button {
-                        togglePause()
-                    } label: {
-                        Label(isPaused ? "Resume" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 12)
-                            .background(Color.white.opacity(0.16))
-                            .clipShape(Capsule())
+                VStack(spacing: 12) {
+                    HStack(spacing: 16) {
+                        Button {
+                            togglePause()
+                        } label: {
+                            Label(isPaused ? "Resume" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.16))
+                                .clipShape(Capsule())
+                        }
+
+                        Button {
+                            showGuidanceSteps.toggle()
+                        } label: {
+                            Label(showGuidanceSteps ? "Hide Guide" : "Show Guide", systemImage: "text.bubble")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.10))
+                                .clipShape(Capsule())
+                        }
                     }
 
-                    Button {
-                        showGuidanceSteps.toggle()
-                    } label: {
-                        Label(showGuidanceSteps ? "Hide Guide" : "Show Guide", systemImage: "text.bubble")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.9))
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 12)
-                            .background(Color.white.opacity(0.10))
-                            .clipShape(Capsule())
-                    }
+                    Text("Breathe comfortably • Pause or stop anytime")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.45))
                 }
-                .padding(.bottom, 32)
+                .padding(.bottom, 26)
             }
         }
         .onAppear {
@@ -140,19 +161,19 @@ struct SessionStartView: View {
         .onDisappear {
             cleanupSession()
         }
-        .alert("Leave Session?", isPresented: $showEndEarlyAlert) {
+        .alert("End Session?", isPresented: $showEndEarlyAlert) {
             Button("Keep Breathing", role: .cancel) {}
-            Button("Finish & Reflect") {
-                let elapsed = max(1, (durationMinutes * 60) - timeRemaining)
+            Button("Finish & Save Progress") {
+                let elapsed = max(1, totalSeconds - timeRemaining)
                 cleanupSession()
                 onCompleteSession(sessionStartDate, elapsed)
             }
-            Button("Exit", role: .destructive) {
+            Button("Exit Without Saving", role: .destructive) {
                 cleanupSession()
                 onCancelSession()
             }
         } message: {
-            Text("You can save your progress so far or exit cleanly.")
+            Text("It's always okay to stop whenever you feel ready.")
         }
     }
 
@@ -189,7 +210,18 @@ struct SessionStartView: View {
     private func startSession() {
         showGuidanceSteps = initialShowGuidance
         sessionStartDate = Date()
-        timeRemaining = max(1, durationMinutes * 60)
+        timeRemaining = totalSeconds
+
+        audioManager.onExternalPause = {
+            if !isPaused {
+                isPaused = true
+                countdownTask?.cancel()
+                cadenceTask?.cancel()
+                countdownTask = nil
+                cadenceTask = nil
+            }
+        }
+
         if soundscapeEnabled {
             audioManager.playSound(fileName: "homecoming-tranquilium")
         }
@@ -207,7 +239,9 @@ struct SessionStartView: View {
             audioManager.pauseSound()
         } else {
             if soundscapeEnabled {
-                audioManager.resumeSound()
+                if audioManager.isPlaying == false {
+                    audioManager.resumeSound()
+                }
             }
             startLoops()
         }
@@ -224,20 +258,21 @@ struct SessionStartView: View {
                 }
             }
             guard !Task.isCancelled else { return }
-            let totalSeconds = max(1, durationMinutes * 60)
+            let completedSeconds = totalSeconds
             cleanupSession()
-            onCompleteSession(sessionStartDate, totalSeconds)
+            onCompleteSession(sessionStartDate, completedSeconds)
         }
 
         cadenceTask?.cancel()
         cadenceTask = Task { @MainActor in
             let cadence = practice.cadence
+            let allowHoldCues = ageGroup != .child
             while !Task.isCancelled {
                 breathPhase = .inhale
                 try? await Task.sleep(nanoseconds: UInt64(cadence.inhaleSeconds * 1_000_000_000))
                 guard !Task.isCancelled else { return }
 
-                if cadence.holdAfterInhaleSeconds > 0 {
+                if allowHoldCues && cadence.holdAfterInhaleSeconds > 0 {
                     breathPhase = .holdIn
                     try? await Task.sleep(nanoseconds: UInt64(cadence.holdAfterInhaleSeconds * 1_000_000_000))
                     guard !Task.isCancelled else { return }
@@ -247,7 +282,7 @@ struct SessionStartView: View {
                 try? await Task.sleep(nanoseconds: UInt64(cadence.exhaleSeconds * 1_000_000_000))
                 guard !Task.isCancelled else { return }
 
-                if cadence.holdAfterExhaleSeconds > 0 {
+                if allowHoldCues && cadence.holdAfterExhaleSeconds > 0 {
                     breathPhase = .holdOut
                     try? await Task.sleep(nanoseconds: UInt64(cadence.holdAfterExhaleSeconds * 1_000_000_000))
                     guard !Task.isCancelled else { return }
@@ -263,6 +298,7 @@ struct SessionStartView: View {
         cadenceTask?.cancel()
         countdownTask = nil
         cadenceTask = nil
+        audioManager.onExternalPause = nil
         audioManager.stopSound()
     }
 

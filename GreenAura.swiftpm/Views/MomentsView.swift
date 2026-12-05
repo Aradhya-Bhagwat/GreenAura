@@ -4,21 +4,22 @@ import SwiftUI
 @MainActor
 struct MomentsView: View {
     @Environment(ImageStorageService.self) private var imageStorage
+    @Query private var profiles: [UserProfile]
     @Query(sort: \MomentEntry.date, order: .reverse) private var moments: [MomentEntry]
+    @Query(sort: \SessionRecord.startedAt, order: .reverse) private var sessionRecords: [SessionRecord]
 
-    @State private var selectedPracticeFilter: String? = nil
+    @State private var viewModel = MomentsViewModel()
+    @State private var selectedCategoryFilter: String? = nil
     @State private var selectedMoment: MomentEntry?
 
-    private var availableFilterNames: [String] {
-        Array(Set(moments.map(\.practiceName))).sorted()
-    }
-
-    private var filteredMoments: [MomentEntry] {
-        guard let selectedPracticeFilter else { return moments }
-        return moments.filter { $0.practiceName == selectedPracticeFilter }
-    }
+    private var ageGroup: AgeGroup { profiles.first?.ageGroup ?? .adult }
 
     var body: some View {
+        let categories = viewModel.availableCategories(from: moments)
+        let filtered = viewModel.filteredMoments(from: moments, selectedCategory: selectedCategoryFilter)
+        let dateSections = viewModel.groupByDate(filtered)
+        let progress = viewModel.progressSummary(records: sessionRecords, moments: moments, ageGroup: ageGroup)
+
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -31,39 +32,54 @@ struct MomentsView: View {
                     .padding(.horizontal)
                     .padding(.top, 20)
 
-                    if availableFilterNames.count > 1 {
-                        filterChipsBar
+                    personalProgressCard(progress: progress)
+
+                    if categories.count > 1 {
+                        filterChipsBar(categories: categories)
                     }
 
-                    if filteredMoments.isEmpty {
+                    if dateSections.isEmpty {
                         emptyStateView
                     } else {
                         ZStack(alignment: .top) {
                             BranchPath()
                                 .stroke(
-                                    AuraTheme.branchBrown.opacity(0.6),
+                                    AuraTheme.branchBrown.opacity(0.55),
                                     style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
                                 )
-                                .frame(height: CGFloat(max(filteredMoments.count, 1)) * 285)
-                                .padding(.top, 20)
+                                .frame(height: CGFloat(max(filtered.count, 1)) * 300 + CGFloat(dateSections.count * 40))
+                                .padding(.top, 28)
 
-                            VStack(spacing: 40) {
-                                ForEach(Array(filteredMoments.enumerated()), id: \.element.id) { index, moment in
-                                    Button {
-                                        selectedMoment = moment
-                                    } label: {
-                                        MemoryCard(
-                                            moment: moment,
-                                            beforeImage: imageStorage.loadImage(named: moment.beforePhotoFilename),
-                                            afterImage: imageStorage.loadImage(named: moment.afterPhotoFilename)
-                                        )
+                            VStack(spacing: 28) {
+                                ForEach(dateSections) { section in
+                                    VStack(spacing: 24) {
+                                        Text(section.dateTitle)
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 6)
+                                            .background(AuraTheme.cardBackground)
+                                            .foregroundStyle(AuraTheme.primaryGreen)
+                                            .clipShape(Capsule())
+                                            .overlay(Capsule().stroke(AuraTheme.borderSubtle, lineWidth: 1))
+
+                                        ForEach(Array(section.moments.enumerated()), id: \.element.id) { index, moment in
+                                            Button {
+                                                selectedMoment = moment
+                                            } label: {
+                                                MemoryCard(
+                                                    moment: moment,
+                                                    beforeImage: imageStorage.loadImage(named: moment.beforePhotoFilename),
+                                                    afterImage: imageStorage.loadImage(named: moment.afterPhotoFilename)
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                            .offset(x: index.isMultiple(of: 2) ? -22 : 22)
+                                            .rotationEffect(.degrees(index.isMultiple(of: 2) ? -2.0 : 2.0))
+                                        }
                                     }
-                                    .buttonStyle(.plain)
-                                    .offset(x: index.isMultiple(of: 2) ? -24 : 24)
-                                    .rotationEffect(.degrees(index.isMultiple(of: 2) ? -2.0 : 2.0))
                                 }
                             }
-                            .padding(.top, 10)
+                            .padding(.top, 8)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -73,19 +89,56 @@ struct MomentsView: View {
             .background(AuraTheme.background.ignoresSafeArea())
         }
         .sheet(item: $selectedMoment) { moment in
-            MomentDetailSheet(moment: moment)
+            MomentDetailSheet(moment: moment, viewModel: viewModel)
         }
     }
 
-    private var filterChipsBar: some View {
+    private func personalProgressCard(progress: MomentsProgressSummary) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Personal Progress", systemImage: "leaf.circle.fill")
+                .font(.headline)
+                .foregroundStyle(AuraTheme.primaryGreen)
+
+            HStack(spacing: 10) {
+                progressTile(value: "\(progress.totalSessions)", label: "Sessions")
+                progressTile(value: "\(progress.totalMinutes)m", label: "Mindful Time")
+                progressTile(value: "\(progress.practicesExploredCount)", label: "Practices")
+            }
+
+            Text(progress.encouragingMessage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+        .background(AuraTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: AuraTheme.cardCornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: AuraTheme.cardCornerRadius).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+        .padding(.horizontal)
+    }
+
+    private func progressTile(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.subheadline.bold())
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(AuraTheme.subtleSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func filterChipsBar(categories: [String]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                filterChip(title: "All", isSelected: selectedPracticeFilter == nil) {
-                    selectedPracticeFilter = nil
+                filterChip(title: "All", isSelected: selectedCategoryFilter == nil) {
+                    selectedCategoryFilter = nil
                 }
-                ForEach(availableFilterNames, id: \.self) { name in
-                    filterChip(title: name, isSelected: selectedPracticeFilter == name) {
-                        selectedPracticeFilter = name
+                ForEach(categories, id: \.self) { category in
+                    filterChip(title: category, isSelected: selectedCategoryFilter == category) {
+                        selectedCategoryFilter = category
                     }
                 }
             }
@@ -144,13 +197,13 @@ struct MemoryCard: View {
                     Image(uiImage: before)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 118, height: 165)
+                        .frame(width: 118, height: 155)
                         .clipped()
 
                     Image(uiImage: after)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 118, height: 165)
+                        .frame(width: 118, height: 155)
                         .clipped()
                         .overlay(alignment: .bottomTrailing) {
                             Text("AFTER")
@@ -165,12 +218,12 @@ struct MemoryCard: View {
                     Image(uiImage: single)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 236, height: 165)
+                        .frame(width: 236, height: 155)
                         .clipped()
                 } else {
                     Rectangle()
                         .fill(AuraTheme.subtleSurface)
-                        .frame(width: 236, height: 130)
+                        .frame(width: 236, height: 120)
                         .overlay {
                             VStack(spacing: 6) {
                                 Image(systemName: "leaf.fill")
@@ -186,7 +239,17 @@ struct MemoryCard: View {
             .frame(width: 236)
             .clipped()
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(moment.categoryName.uppercased())
+                        .font(.caption2.bold())
+                        .foregroundStyle(AuraTheme.primaryGreen)
+                    Spacer()
+                    Text("\(moment.durationMinutes)m")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.secondary)
+                }
+
                 Text(moment.practiceName)
                     .font(.headline.bold())
 
@@ -196,6 +259,16 @@ struct MemoryCard: View {
                         .foregroundStyle(AuraTheme.primaryGreen)
                 }
 
+                if let firstTag = moment.predefinedReflections.first {
+                    Text(firstTag)
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(AuraTheme.subtleSurface)
+                        .foregroundStyle(AuraTheme.primaryGreen)
+                        .clipShape(Capsule())
+                }
+
                 if let reflection = moment.reflectionText, !reflection.isEmpty {
                     Text(reflection)
                         .font(.caption2)
@@ -203,7 +276,6 @@ struct MemoryCard: View {
                         .lineLimit(2)
                 }
 
-                Label(moment.date.longDateString, systemImage: "calendar")
                 Label("\(moment.startTimeText) – \(moment.endTimeText)", systemImage: "clock")
             }
             .font(.caption)

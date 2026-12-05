@@ -26,6 +26,7 @@ struct SessionEndView: View {
     @State private var helpfulnessFeedback: SessionHelpfulnessFeedback? = nil
     @State private var durationFeedback: DurationFeedback? = nil
     @State private var interestedInSimilar: Bool? = nil
+    @State private var selectedReflectionTags: Set<PredefinedReflectionTag> = []
     @State private var reflectionText: String = ""
     @State private var showPhotoOptions = false
 
@@ -201,6 +202,40 @@ struct SessionEndView: View {
                             .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
                             .padding(.horizontal)
 
+                            // Predefined age-appropriate reflection tags (safe for all ages, including children)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Quick Reflection (Optional)")
+                                    .font(.subheadline.weight(.semibold))
+
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
+                                    ForEach(PredefinedReflectionTag.options(for: ageGroup)) { tag in
+                                        let isSelected = selectedReflectionTags.contains(tag)
+                                        Button {
+                                            if isSelected {
+                                                selectedReflectionTags.remove(tag)
+                                            } else {
+                                                selectedReflectionTags.insert(tag)
+                                            }
+                                        } label: {
+                                            Text(tag.label(for: ageGroup))
+                                                .font(.caption.weight(.medium))
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 8)
+                                                .padding(.horizontal, 10)
+                                                .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
+                                                .foregroundStyle(isSelected ? .white : .primary)
+                                                .clipShape(Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            .padding()
+                            .background(AuraTheme.cardBackground)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+                            .padding(.horizontal)
+
                             if ageGroup.supportsFreeTextJournaling {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text("Optional Reflection")
@@ -357,6 +392,10 @@ struct SessionEndView: View {
 
         routine?.markAttended(on: now)
 
+        let reflectionTagLabels = selectedReflectionTags
+            .sorted { $0.rawValue < $1.rawValue }
+            .map { $0.label(for: ageGroup) }
+
         let moment = MomentEntry(
             title: routine?.title ?? practice.name,
             practiceId: practice.id,
@@ -369,6 +408,7 @@ struct SessionEndView: View {
             afterPhotoFilename: afterFilename,
             preMood: preMood,
             postMood: postMood,
+            predefinedReflections: reflectionTagLabels,
             reflectionText: cleanedReflection.isEmpty ? nil : cleanedReflection,
             extractedThemes: analysis.themes
         )

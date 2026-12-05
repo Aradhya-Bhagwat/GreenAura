@@ -15,6 +15,7 @@ struct SessionOnboardView: View {
     @State private var soundscapeEnabled: Bool = true
     @State private var addPhotos: Bool = false
     @State private var showPhotoOptions = false
+    @State private var showInstructions = false
     @State private var beforeImage: UIImage?
     @State private var preMood: MoodState?
 
@@ -24,7 +25,7 @@ struct SessionOnboardView: View {
     private var allowedDurations: [Int] { AgeSafetyPolicy.allowedDurations(for: ageGroup) }
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             HStack {
                 Button(action: onCancel) {
                     Image(systemName: "chevron.left")
@@ -65,6 +66,9 @@ struct SessionOnboardView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
 
+                    // Session Introduction, Instructions & Safety Card
+                    practiceIntroductionCard
+
                     // Duration Selection
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -100,7 +104,7 @@ struct SessionOnboardView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
 
                     // Soundscape option
-                    Toggle("Forest Soundscape Audio", isOn: $soundscapeEnabled)
+                    Toggle("Nature Soundscape Audio", isOn: $soundscapeEnabled)
                         .font(.headline)
                         .tint(AuraTheme.primaryGreen)
                         .padding()
@@ -168,7 +172,7 @@ struct SessionOnboardView: View {
             Button {
                 onStart(selectedPractice, selectedDuration, beforeImage, preMood, soundscapeEnabled)
             } label: {
-                Text("Start Session")
+                Text("Start \(selectedPractice.name)")
                     .font(.headline.bold())
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -202,5 +206,72 @@ struct SessionOnboardView: View {
             }
         }
         .photoSourcePicker(isPresented: $showPhotoOptions, image: $beforeImage)
+    }
+
+    private var practiceIntroductionCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(selectedPractice.imageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(selectedPractice.name)
+                            .font(.headline)
+                        Text(selectedPractice.category)
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(AuraTheme.primaryGreen.opacity(0.14))
+                            .foregroundStyle(AuraTheme.primaryGreen)
+                            .clipShape(Capsule())
+                    }
+                    Text("Expected duration: \(selectedDuration) min")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Text(selectedPractice.displayDescription(for: ageGroup))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            DisclosureGroup("How to Practise", isExpanded: $showInstructions) {
+                Text(selectedPractice.stepsText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 6)
+            }
+            .font(.subheadline.weight(.semibold))
+            .tint(AuraTheme.primaryGreen)
+
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "hand.raised.fill")
+                    .font(.caption)
+                    .foregroundStyle(AuraTheme.primaryGreen)
+                Text(safetyGuidanceText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AuraTheme.subtleSurface)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .padding()
+        .background(AuraTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
+    }
+
+    private var safetyGuidanceText: String {
+        if ageGroup == .child {
+            return "Breathe gently at your own pace with zero breath-holding. Pause or stop anytime you feel uncomfortable."
+        }
+        return "Breathe comfortably without forcing. Pause or stop anytime if you feel lightheaded or uncomfortable."
     }
 }

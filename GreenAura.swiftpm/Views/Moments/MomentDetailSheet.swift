@@ -9,7 +9,9 @@ struct MomentDetailSheet: View {
     @Query private var profiles: [UserProfile]
 
     @Bindable var moment: MomentEntry
+    var viewModel: MomentsViewModel = MomentsViewModel()
 
+    @State private var selectedTagLabels: Set<String> = []
     @State private var editableReflection: String = ""
     @State private var showDeleteAlert = false
 
@@ -20,10 +22,20 @@ struct MomentDetailSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    // Photo comparison or emblem
                     photoComparisonSection
 
                     VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(moment.categoryName.uppercased())
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(AuraTheme.primaryGreen.opacity(0.14))
+                                .foregroundStyle(AuraTheme.primaryGreen)
+                                .clipShape(Capsule())
+                            Spacer()
+                        }
+
                         Text(moment.practiceName)
                             .font(.title2.bold())
 
@@ -48,6 +60,40 @@ struct MomentDetailSheet: View {
                         .background(AuraTheme.subtleSurface)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
+
+                    // Predefined age-appropriate reflection tags (safe for all ages)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("How It Felt")
+                            .font(.subheadline.weight(.semibold))
+
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                            ForEach(PredefinedReflectionTag.options(for: ageGroup)) { tag in
+                                let label = tag.label(for: ageGroup)
+                                let isSelected = selectedTagLabels.contains(label)
+                                Button {
+                                    if isSelected {
+                                        selectedTagLabels.remove(label)
+                                    } else {
+                                        selectedTagLabels.insert(label)
+                                    }
+                                } label: {
+                                    Text(label)
+                                        .font(.caption.weight(.medium))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .padding(.horizontal, 10)
+                                        .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
+                                        .foregroundStyle(isSelected ? .white : .primary)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding()
+                    .background(AuraTheme.cardBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
 
                     if !moment.extractedThemes.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -103,25 +149,25 @@ struct MomentDetailSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
-                if ageGroup.supportsFreeTextJournaling {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            saveReflection()
-                            dismiss()
-                        }
-                        .fontWeight(.bold)
-                        .foregroundStyle(AuraTheme.primaryGreen)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        saveChanges()
+                        dismiss()
                     }
+                    .fontWeight(.bold)
+                    .foregroundStyle(AuraTheme.primaryGreen)
                 }
             }
         }
         .onAppear {
+            selectedTagLabels = Set(moment.predefinedReflections)
             editableReflection = moment.reflectionText ?? ""
         }
         .alert("Delete This Moment?", isPresented: $showDeleteAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {
-                deleteMoment()
+                viewModel.deleteMoment(moment, modelContext: modelContext, imageStorage: imageStorage)
+                dismiss()
             }
         } message: {
             Text("This removes the moment and its saved photos from your device.")
@@ -162,23 +208,23 @@ struct MomentDetailSheet: View {
             }
     }
 
-    private func saveReflection() {
-        let cleaned = editableReflection.trimmingCharacters(in: .whitespacesAndNewlines)
-        moment.reflectionText = cleaned.isEmpty ? nil : cleaned
-        let analysis = NaturalLanguageReflectionAnalyzer.analyze(
-            text: cleaned,
-            ageGroup: ageGroup,
-            optInEnabled: profile?.optInReflectionInsights ?? false
-        )
-        moment.extractedThemes = analysis.themes
-        try? modelContext.save()
-    }
+    private func saveChanges() {
+        moment.predefinedReflections = selectedTagLabels.sorted()
 
-    private func deleteMoment() {
-        imageStorage.deleteImage(named: moment.beforePhotoFilename)
-        imageStorage.deleteImage(named: moment.afterPhotoFilename)
-        modelContext.delete(moment)
+        if ageGroup.supportsFreeTextJournaling {
+            let cleaned = editableReflection.trimmingCharacters(in: .whitespacesAndNewlines)
+            moment.reflectionText = cleaned.isEmpty ? nil : cleaned
+            let analysis = NaturalLanguageReflectionAnalyzer.analyze(
+                text: cleaned,
+                ageGroup: ageGroup,
+                optInEnabled: profile?.optInReflectionInsights ?? false
+            )
+            moment.extractedThemes = analysis.themes
+        } else {
+            moment.reflectionText = nil
+            moment.extractedThemes = []
+        }
+
         try? modelContext.save()
-        dismiss()
     }
 }

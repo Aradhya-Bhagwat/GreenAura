@@ -449,6 +449,47 @@ enum DurationFeedback: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum PredefinedReflectionTag: String, Codable, CaseIterable, Identifiable, Sendable {
+    case feltPeaceful
+    case easierToFocus
+    case readyToRest
+    case enjoyedNatureCalm
+    case feltSteadier
+    case restlessToday
+
+    var id: String { rawValue }
+
+    func label(for ageGroup: AgeGroup) -> String {
+        switch (self, ageGroup) {
+        case (.feltPeaceful, .child): return "Felt cozy & calm"
+        case (.feltPeaceful, _): return "Felt peaceful"
+
+        case (.easierToFocus, .child): return "Mind feels quieter"
+        case (.easierToFocus, _): return "Easier to focus"
+
+        case (.readyToRest, .child): return "Ready for rest"
+        case (.readyToRest, _): return "Ready to unwind or sleep"
+
+        case (.enjoyedNatureCalm, .child): return "Liked the nature calm"
+        case (.enjoyedNatureCalm, _): return "Felt connected with nature"
+
+        case (.feltSteadier, .child): return "Felt brave & steady"
+        case (.feltSteadier, _): return "Felt more grounded"
+
+        case (.restlessToday, _): return "Still a bit busy today"
+        }
+    }
+
+    static func options(for ageGroup: AgeGroup) -> [PredefinedReflectionTag] {
+        switch ageGroup {
+        case .child:
+            return [.feltPeaceful, .easierToFocus, .enjoyedNatureCalm, .readyToRest, .feltSteadier]
+        case .teen, .adult:
+            return PredefinedReflectionTag.allCases
+        }
+    }
+}
+
 enum SessionStatus: String, Codable, Sendable {
     case scheduled
     case attended

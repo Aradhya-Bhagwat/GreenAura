@@ -411,6 +411,7 @@ final class MomentEntry {
     var afterPhotoFilename: String?
     var preMoodRaw: String?
     var postMoodRaw: String?
+    var predefinedReflections: [String]
     var reflectionText: String?
     var extractedThemes: [String]
 
@@ -427,6 +428,7 @@ final class MomentEntry {
         afterPhotoFilename: String? = nil,
         preMood: MoodState? = nil,
         postMood: MoodState? = nil,
+        predefinedReflections: [String] = [],
         reflectionText: String? = nil,
         extractedThemes: [String] = []
     ) {
@@ -442,8 +444,13 @@ final class MomentEntry {
         self.afterPhotoFilename = afterPhotoFilename
         self.preMoodRaw = preMood?.rawValue
         self.postMoodRaw = postMood?.rawValue
+        self.predefinedReflections = predefinedReflections
         self.reflectionText = reflectionText
         self.extractedThemes = extractedThemes
+    }
+
+    var categoryName: String {
+        Practice.find(byID: practiceId)?.category ?? "Wellness"
     }
 
     var preMood: MoodState? { preMoodRaw.flatMap(MoodState.init(rawValue:)) }
