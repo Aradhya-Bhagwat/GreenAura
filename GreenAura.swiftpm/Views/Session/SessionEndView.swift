@@ -19,6 +19,8 @@ struct SessionEndView: View {
     let actualDurationSeconds: Int
     let startPercentage: Double
     let endPercentage: Double
+    var weeklyTotalSteps: Int = 5
+    var isExtraQuickActivity: Bool = false
     var onFinish: () -> Void
 
     @State private var afterImage: UIImage?
@@ -61,36 +63,15 @@ struct SessionEndView: View {
                 VStack(spacing: 22) {
                     Spacer(minLength: 16)
 
-                    ZStack {
-                        let glow = Double(progressValue)
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [AuraTheme.primaryGreen.opacity(0.38 * max(0.3, glow)), .clear],
-                                    center: .center,
-                                    startRadius: 0,
-                                    endRadius: 140
-                                )
-                            )
-                            .frame(width: 250)
-                            .scaleEffect(auraScale)
-                            .blur(radius: 26)
-
-                        if let imageName = gender.auraImageName {
-                            Image(imageName)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 128)
-                                .scaleEffect(auraScale)
-                        } else {
-                            Image(systemName: "leaf.circle.fill")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 110, height: 110)
-                                .foregroundStyle(AuraTheme.auraGradient)
-                                .scaleEffect(auraScale)
-                        }
-                    }
+                    AuraGlowFigureView(
+                        gender: gender,
+                        percentage: Double(progressValue),
+                        stepCount: max(1, weeklyTotalSteps),
+                        size: 184,
+                        reduceMotion: disableMotion
+                    )
+                    .scaleEffect(auraScale)
+                    .padding(.top, 12)
 
                     VStack(spacing: 10) {
                         ZStack(alignment: .leading) {
@@ -100,12 +81,30 @@ struct SessionEndView: View {
 
                             Capsule()
                                 .fill(AuraTheme.auraGradient)
-                                .frame(width: max(14, 280 * min(max(progressValue, 0), 1)), height: 14)
+                                .frame(width: max(0, 280 * min(max(progressValue, 0), 1)), height: 14)
                         }
 
-                        Text("\(Int(progressValue * 100))% Weekly Resonance")
-                            .font(.system(.subheadline, design: .rounded).bold())
-                            .foregroundStyle(AuraTheme.primaryGreen)
+                        if isExtraQuickActivity {
+                            Text("Extra Mindful Moment • Beyond Scheduled Plan")
+                                .font(.system(.subheadline, design: .rounded).bold())
+                                .foregroundStyle(AuraTheme.primaryGreen)
+                        } else if progressValue >= 0.999 {
+                            Text("100% Full Green Aura • Connected with Nature")
+                                .font(.system(.subheadline, design: .rounded).bold())
+                                .foregroundStyle(AuraTheme.primaryGreen)
+                        } else {
+                            let pctText = "\(Int((progressValue * 100).rounded()))%"
+                            let gainedPct = max(0, Int(((endPercentage - startPercentage) * 100).rounded()))
+                            if gainedPct > 0 {
+                                Text("\(pctText) Weekly Green Aura (+\(gainedPct)% this session)")
+                                    .font(.system(.subheadline, design: .rounded).bold())
+                                    .foregroundStyle(AuraTheme.primaryGreen)
+                            } else {
+                                Text("\(pctText) Weekly Green Aura")
+                                    .font(.system(.subheadline, design: .rounded).bold())
+                                    .foregroundStyle(AuraTheme.primaryGreen)
+                            }
+                        }
                     }
 
                     if showText {
@@ -115,85 +114,158 @@ struct SessionEndView: View {
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal)
 
-                            VStack(alignment: .leading, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 14) {
                                 Text("How do you feel now?")
                                     .font(.subheadline.weight(.semibold))
 
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        ForEach(MoodState.allCases) { mood in
-                                            let isSelected = postMood == mood
-                                            Button {
-                                                postMood = mood
-                                            } label: {
-                                                Text("\(mood.emoji) \(mood.title)")
+                                LazyVGrid(
+                                    columns: [
+                                        GridItem(.flexible(), spacing: 8),
+                                        GridItem(.flexible(), spacing: 8)
+                                    ],
+                                    spacing: 8
+                                ) {
+                                    ForEach(MoodState.allCases) { mood in
+                                        let isSelected = postMood == mood
+                                        Button {
+                                            postMood = isSelected ? nil : mood
+                                        } label: {
+                                            HStack(spacing: 6) {
+                                                Text(mood.emoji)
+                                                Text(mood.title)
                                                     .font(.caption.weight(.medium))
-                                                    .padding(.horizontal, 12)
-                                                    .padding(.vertical, 8)
-                                                    .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
-                                                    .foregroundStyle(isSelected ? .white : .primary)
-                                                    .clipShape(Capsule())
+                                                    .lineLimit(2)
+                                                    .multilineTextAlignment(.leading)
                                             }
-                                            .buttonStyle(.plain)
+                                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
+                                            .foregroundStyle(isSelected ? .white : .primary)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                         }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(mood.title)
+                                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                                     }
+
+                                    let isUnsure = postMood == nil
+                                    Button {
+                                        postMood = nil
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "minus.circle")
+                                                .font(.caption)
+                                            Text("Prefer not to say")
+                                                .font(.caption.weight(.medium))
+                                                .lineLimit(2)
+                                        }
+                                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(isUnsure ? AuraTheme.subtleSurface : AuraTheme.background)
+                                        .foregroundStyle(.secondary)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .stroke(isUnsure ? AuraTheme.primaryGreen.opacity(0.45) : AuraTheme.borderSubtle, lineWidth: 1)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Prefer not to say")
                                 }
 
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("Did this practice fit today? (Optional)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                Divider()
 
-                                    HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("Did this practice fit today? (Optional)")
+                                        .font(.subheadline.weight(.semibold))
+
+                                    LazyVGrid(
+                                        columns: [
+                                            GridItem(.flexible(), spacing: 8),
+                                            GridItem(.flexible(), spacing: 8),
+                                            GridItem(.flexible(), spacing: 8)
+                                        ],
+                                        spacing: 8
+                                    ) {
                                         ForEach(SessionHelpfulnessFeedback.allCases) { item in
                                             let isSelected = helpfulnessFeedback == item
                                             Button {
                                                 helpfulnessFeedback = isSelected ? nil : item
                                             } label: {
                                                 Text(item.title)
-                                                    .font(.caption2.weight(.semibold))
-                                                    .padding(.horizontal, 10)
-                                                    .padding(.vertical, 7)
+                                                    .font(.caption.weight(.semibold))
+                                                    .lineLimit(2)
+                                                    .multilineTextAlignment(.center)
+                                                    .frame(maxWidth: .infinity, minHeight: 46)
+                                                    .padding(.horizontal, 6)
                                                     .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
                                                     .foregroundStyle(isSelected ? .white : .primary)
-                                                    .clipShape(Capsule())
+                                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                             }
                                             .buttonStyle(.plain)
+                                            .accessibilityLabel(item.title)
+                                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                                         }
                                     }
 
-                                    HStack(spacing: 8) {
+                                    Text("Session duration felt")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.top, 2)
+
+                                    LazyVGrid(
+                                        columns: [
+                                            GridItem(.flexible(), spacing: 8),
+                                            GridItem(.flexible(), spacing: 8),
+                                            GridItem(.flexible(), spacing: 8)
+                                        ],
+                                        spacing: 8
+                                    ) {
                                         ForEach(DurationFeedback.allCases) { item in
                                             let isSelected = durationFeedback == item
                                             Button {
                                                 durationFeedback = isSelected ? nil : item
                                             } label: {
                                                 Text(item.title)
-                                                    .font(.caption2)
-                                                    .padding(.horizontal, 10)
-                                                    .padding(.vertical, 6)
-                                                    .background(isSelected ? AuraTheme.primaryGreen.opacity(0.22) : AuraTheme.subtleSurface)
+                                                    .font(.caption.weight(.semibold))
+                                                    .lineLimit(1)
+                                                    .frame(maxWidth: .infinity, minHeight: 42)
+                                                    .padding(.horizontal, 6)
+                                                    .background(isSelected ? AuraTheme.primaryGreen.opacity(0.20) : AuraTheme.subtleSurface)
                                                     .foregroundStyle(isSelected ? AuraTheme.primaryGreen : .secondary)
-                                                    .clipShape(Capsule())
+                                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                            .stroke(isSelected ? AuraTheme.primaryGreen : .clear, lineWidth: 1)
+                                                    )
                                             }
                                             .buttonStyle(.plain)
+                                            .accessibilityLabel(item.title)
+                                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                                         }
-
-                                        Spacer()
-
-                                        Button {
-                                            interestedInSimilar = (interestedInSimilar == true) ? nil : true
-                                        } label: {
-                                            Label("More like this", systemImage: interestedInSimilar == true ? "hand.thumbsup.fill" : "hand.thumbsup")
-                                                .font(.caption2.weight(.medium))
-                                                .padding(.horizontal, 10)
-                                                .padding(.vertical, 6)
-                                                .background(interestedInSimilar == true ? AuraTheme.primaryGreen.opacity(0.22) : AuraTheme.subtleSurface)
-                                                .foregroundStyle(interestedInSimilar == true ? AuraTheme.primaryGreen : .secondary)
-                                                .clipShape(Capsule())
-                                        }
-                                        .buttonStyle(.plain)
                                     }
+
+                                    Button {
+                                        interestedInSimilar = (interestedInSimilar == true) ? nil : true
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            Image(systemName: interestedInSimilar == true ? "hand.thumbsup.fill" : "hand.thumbsup")
+                                            Text("Recommend more practices like this")
+                                                .font(.caption.weight(.semibold))
+                                            Spacer()
+                                            Image(systemName: interestedInSimilar == true ? "checkmark.circle.fill" : "circle")
+                                        }
+                                        .frame(maxWidth: .infinity, minHeight: 42)
+                                        .padding(.horizontal, 12)
+                                        .background(interestedInSimilar == true ? AuraTheme.primaryGreen.opacity(0.16) : AuraTheme.subtleSurface)
+                                        .foregroundStyle(interestedInSimilar == true ? AuraTheme.primaryGreen : .secondary)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Recommend more practices like this")
+                                    .accessibilityAddTraits(interestedInSimilar == true ? .isSelected : [])
                                 }
                             }
                             .padding()
@@ -207,8 +279,15 @@ struct SessionEndView: View {
                                 Text("Quick Reflection (Optional)")
                                     .font(.subheadline.weight(.semibold))
 
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
+                                LazyVGrid(
+                                    columns: [
+                                        GridItem(.flexible(), spacing: 8),
+                                        GridItem(.flexible(), spacing: 8)
+                                    ],
+                                    spacing: 8
+                                ) {
                                     ForEach(PredefinedReflectionTag.options(for: ageGroup)) { tag in
+                                        let label = tag.label(for: ageGroup)
                                         let isSelected = selectedReflectionTags.contains(tag)
                                         Button {
                                             if isSelected {
@@ -217,16 +296,20 @@ struct SessionEndView: View {
                                                 selectedReflectionTags.insert(tag)
                                             }
                                         } label: {
-                                            Text(tag.label(for: ageGroup))
+                                            Text(label)
                                                 .font(.caption.weight(.medium))
-                                                .frame(maxWidth: .infinity)
-                                                .padding(.vertical, 8)
+                                                .multilineTextAlignment(.center)
+                                                .lineLimit(2)
+                                                .frame(maxWidth: .infinity, minHeight: 54, maxHeight: .infinity)
                                                 .padding(.horizontal, 10)
+                                                .padding(.vertical, 8)
                                                 .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
                                                 .foregroundStyle(isSelected ? .white : .primary)
-                                                .clipShape(Capsule())
+                                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityLabel(label)
+                                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                                     }
                                 }
                             }
@@ -237,10 +320,9 @@ struct SessionEndView: View {
                             .padding(.horizontal)
 
                             if ageGroup.supportsFreeTextJournaling {
-                                VStack(alignment: .leading, spacing: 8) {
+                                VStack(alignment: .leading, spacing: 10) {
                                     Text("Optional Reflection")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                                        .font(.subheadline.weight(.semibold))
                                     TextField("A quick note for your future self...", text: $reflectionText, axis: .vertical)
                                         .lineLimit(2...4)
                                         .textFieldStyle(.roundedBorder)
@@ -273,6 +355,8 @@ struct SessionEndView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 10))
                                     }
                                 }
+                                .padding()
+                                .auraCardStyle(cornerRadius: 16)
                                 .padding(.horizontal)
                             }
 
@@ -280,20 +364,35 @@ struct SessionEndView: View {
                                 showPhotoOptions = true
                             } label: {
                                 if let img = afterImage {
-                                    Image(uiImage: img)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 96, height: 96)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                                    HStack(spacing: 12) {
+                                        Image(uiImage: img)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 64, height: 64)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        Text("After-Session Photo Ready ✓")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(AuraTheme.primaryGreen)
+                                        Spacer()
+                                        Text("Change")
+                                            .font(.caption.weight(.medium))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .padding()
+                                    .auraCardStyle(cornerRadius: 16)
                                 } else {
-                                    Label("Capture Your After Glow", systemImage: "camera.fill")
-                                        .font(.subheadline.bold())
+                                    Label("Capture Your After Glow (Optional)", systemImage: "camera.fill")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
                                         .padding()
-                                        .background(AuraTheme.subtleSurface)
+                                        .background(AuraTheme.cardBackground)
                                         .foregroundStyle(AuraTheme.primaryGreen)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
                                 }
                             }
+                            .padding(.horizontal)
+                            .accessibilityLabel("Capture optional after-session photo")
                         }
                         .transition(.opacity)
                     }
@@ -312,6 +411,7 @@ struct SessionEndView: View {
                     .padding(.horizontal, 36)
                     .padding(.bottom, 24)
                 }
+                .auraAdaptiveContainer(maxWidth: 680)
             }
         }
         .photoSourcePicker(isPresented: $showPhotoOptions, image: $afterImage)
@@ -386,18 +486,21 @@ struct SessionEndView: View {
             postMood: postMood,
             helpfulnessFeedback: helpfulnessFeedback,
             durationFeedback: durationFeedback,
-            interestedInSimilar: interestedInSimilar
+            interestedInSimilar: interestedInSimilar,
+            isExtraActivity: isExtraQuickActivity
         )
         modelContext.insert(record)
 
-        routine?.markAttended(on: now)
+        if !isExtraQuickActivity {
+            routine?.markAttended(on: now)
+        }
 
         let reflectionTagLabels = selectedReflectionTags
             .sorted { $0.rawValue < $1.rawValue }
             .map { $0.label(for: ageGroup) }
 
         let moment = MomentEntry(
-            title: routine?.title ?? practice.name,
+            title: isExtraQuickActivity ? "Extra: \(practice.name)" : (routine?.title ?? practice.name),
             practiceId: practice.id,
             practiceName: practice.name,
             date: now,
@@ -410,7 +513,8 @@ struct SessionEndView: View {
             postMood: postMood,
             predefinedReflections: reflectionTagLabels,
             reflectionText: cleanedReflection.isEmpty ? nil : cleanedReflection,
-            extractedThemes: analysis.themes
+            extractedThemes: analysis.themes,
+            isExtraActivity: isExtraQuickActivity
         )
         modelContext.insert(moment)
         try? modelContext.save()

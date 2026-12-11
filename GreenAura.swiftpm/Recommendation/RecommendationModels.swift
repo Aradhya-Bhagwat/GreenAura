@@ -55,6 +55,7 @@ struct PracticeFeedbackSummary: Sendable {
 struct RecommendationContext: Sendable {
     let ageGroup: AgeGroup
     let lifestyle: LifestyleProfile
+    let challengeWindow: ChallengeTimeWindow?
     let availableMinutes: Int
     let preferredTime: TimeOfDayPreference
     let experience: ExperienceLevel
@@ -67,6 +68,7 @@ struct RecommendationContext: Sendable {
     init(
         ageGroup: AgeGroup,
         lifestyle: LifestyleProfile = .flexibleRoutine,
+        challengeWindow: ChallengeTimeWindow? = nil,
         availableMinutes: Int = 5,
         preferredTime: TimeOfDayPreference = .evening,
         experience: ExperienceLevel = .brandNew,
@@ -78,6 +80,7 @@ struct RecommendationContext: Sendable {
     ) {
         self.ageGroup = ageGroup
         self.lifestyle = lifestyle
+        self.challengeWindow = challengeWindow
         self.availableMinutes = availableMinutes
         self.preferredTime = preferredTime
         self.experience = experience
@@ -97,6 +100,7 @@ struct RecommendationContext: Sendable {
     ) {
         self.ageGroup = profile.ageGroup
         self.lifestyle = snapshot?.lifestyle ?? .flexibleRoutine
+        self.challengeWindow = snapshot?.challengeWindow
         self.availableMinutes = snapshot?.preferredDurationMinutes ?? snapshot?.availableMinutes ?? 5
         self.preferredTime = snapshot?.preferredTime ?? .evening
         self.experience = snapshot?.experience ?? .brandNew
@@ -191,6 +195,6 @@ struct MLFeatureVector: Sendable, Equatable {
             && (0.0...1.0).contains(activityMatch)
             && (0.0...1.0).contains(historicalHelpfulnessScore)
             && (0.0...1.0).contains(historicalSessionCountNormalized)
-            && practiceId >= 1.0
+            && (1.0...Double(max(1, allPractices.count))).contains(practiceId)
     }
 }

@@ -65,7 +65,10 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring 
         // 4. Explicit user feedback adaptation (0.15)
         let feedbackScore = evaluateFeedbackFit(practice: practice, context: context, reasons: &reasons)
 
-        // 5. Experience & duration fit (0.10)
+        // 5. Lifestyle & daily routine suitability (0.07)
+        let lifestyleScore = evaluateLifestyleFit(practice: practice, context: context, reasons: &reasons)
+
+        // 6. Experience & duration fit (0.08)
         let experienceScore = evaluateExperienceFit(practice: practice, context: context)
         let duration = AgeSafetyPolicy.defaultDuration(
             for: context.ageGroup,
@@ -73,11 +76,12 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring 
         )
 
         let ruleScore =
-            (goalScore * 0.30) +
-            (moodTimeScore * 0.25) +
+            (goalScore * 0.28) +
+            (moodTimeScore * 0.22) +
             (activityScore * 0.20) +
             (feedbackScore * 0.15) +
-            (experienceScore * 0.10)
+            (lifestyleScore * 0.07) +
+            (experienceScore * 0.08)
 
         if reasons.isEmpty {
             reasons.append(
@@ -105,6 +109,7 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring 
                 "moodAndTime": moodTimeScore,
                 "activity": activityScore,
                 "feedback": feedbackScore,
+                "lifestyle": lifestyleScore,
                 "experience": experienceScore
             ]
         )
@@ -118,7 +123,7 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring 
         var score = 0.55
 
         switch (context.currentMood, practice.id) {
-        case (.restless, 3), (.restless, 1), (.restless, 2):
+        case (.restless, 3), (.restless, 1), (.restless, 2), (.restless, 6):
             score += 0.30
             reasons.append(RecommendationReason(category: .mood, text: "Calming pace helps settle a busy moment"))
         case (.tired, 4), (.tired, 5):
@@ -127,10 +132,10 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring 
         case (.tired, 2) where context.ageGroup == .child:
             score += 0.25
             reasons.append(RecommendationReason(category: .mood, text: "Fresh-air plant time gently lifts low energy"))
-        case (.distracted, 5), (.distracted, 3):
+        case (.distracted, 5), (.distracted, 3), (.distracted, 6):
             score += 0.25
             reasons.append(RecommendationReason(category: .mood, text: "Structured rhythm helps gather scattered attention"))
-        case (.calm, 1), (.calm, 2), (.energized, 1), (.energized, 5):
+        case (.calm, 1), (.calm, 2), (.calm, 6), (.energized, 1), (.energized, 5):
             score += 0.20
         default:
             break
@@ -139,17 +144,17 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring 
         switch (context.preferredTime, practice.id) {
         case (.earlyMorning, 4), (.earlyMorning, 5), (.earlyMorning, 2):
             score += 0.15
-        case (.duringDay, 2), (.duringDay, 5), (.duringDay, 3):
+        case (.duringDay, 2), (.duringDay, 5), (.duringDay, 3), (.duringDay, 6):
             score += 0.15
-        case (.afterSchoolOrWork, 2), (.afterSchoolOrWork, 3), (.afterSchoolOrWork, 5):
+        case (.afterSchoolOrWork, 2), (.afterSchoolOrWork, 3), (.afterSchoolOrWork, 5), (.afterSchoolOrWork, 6):
             score += 0.15
-        case (.evening, 1), (.evening, 3), (.evening, 2):
+        case (.evening, 1), (.evening, 3), (.evening, 2), (.evening, 6):
             score += 0.15
-        case (.bedtime, 1), (.bedtime, 3):
+        case (.bedtime, 1), (.bedtime, 3), (.bedtime, 6):
             score += 0.20
         case (.bedtime, 4):
             score -= 0.35 // Avoid brisk energizing breath right before sleep.
-        case (.flexible, 1), (.flexible, 2), (.flexible, 5):
+        case (.flexible, 1), (.flexible, 2), (.flexible, 5), (.flexible, 6):
             score += 0.10
         default:
             break
@@ -185,8 +190,8 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring 
 
     private func evaluateExperienceFit(practice: Practice, context: RecommendationContext) -> Double {
         switch (context.experience, practice.id) {
-        case (.brandNew, 1), (.brandNew, 2), (.brandNew, 3),
-             (.triedFewTimes, 1), (.triedFewTimes, 2), (.triedFewTimes, 3):
+        case (.brandNew, 1), (.brandNew, 2), (.brandNew, 3), (.brandNew, 6),
+             (.triedFewTimes, 1), (.triedFewTimes, 2), (.triedFewTimes, 3), (.triedFewTimes, 6):
             return 0.95
         case (.brandNew, 4), (.triedFewTimes, 4):
             return 0.45
@@ -196,6 +201,38 @@ struct RulesBasedRecommendationEngine: RecommendationProviding, PracticeScoring 
             return 0.90
         default:
             return 0.70
+        }
+    }
+
+    private func evaluateLifestyleFit(
+        practice: Practice,
+        context: RecommendationContext,
+        reasons: inout [RecommendationReason]
+    ) -> Double {
+        switch (context.lifestyle, practice.id) {
+        case (.teenExamsPrep, 3), (.teenExamsPrep, 5), (.teenExamsPrep, 6),
+             (.teenSchoolStudies, 3), (.teenSchoolStudies, 6),
+             (.adultStudent, 3), (.adultStudent, 5), (.adultStudent, 6),
+             (.schoolAndHomework, 3), (.schoolAndHomework, 2):
+            reasons.append(RecommendationReason(category: .schedule, text: "Supports clear focus and calm recall during study days"))
+            return 0.92
+        case (.playingAndOutdoors, 2), (.teenSportsClubs, 4), (.teenSportsClubs, 5), (.teenSportsClubs, 2):
+            reasons.append(RecommendationReason(category: .schedule, text: "Complements an active, outdoors-friendly routine"))
+            return 0.90
+        case (.adultOfficeDesk, 2), (.adultOfficeDesk, 3), (.adultOfficeDesk, 5),
+             (.adultRemoteWork, 2), (.adultRemoteWork, 3), (.adultRemoteWork, 6):
+            reasons.append(RecommendationReason(category: .schedule, text: "Offers a restorative reset away from screens and desk fatigue"))
+            return 0.90
+        case (.adultHomemakingCaregiving, 1), (.adultHomemakingCaregiving, 6), (.adultHomemakingCaregiving, 2):
+            reasons.append(RecommendationReason(category: .schedule, text: "Nurtures gentle self-kindness amidst caregiving days"))
+            return 0.92
+        case (.adultShiftIrregular, 5), (.adultShiftIrregular, 1), (.adultBusinessSelfEmployed, 5), (.adultBusinessSelfEmployed, 6):
+            reasons.append(RecommendationReason(category: .schedule, text: "Helps balance energy smoothly across shifting schedules"))
+            return 0.88
+        case (.flexibleRoutine, _), (.schoolHobbiesActivities, _), (.teenMixedActivities, _):
+            return 0.72
+        default:
+            return 0.58
         }
     }
 

@@ -2,6 +2,8 @@ import SwiftUI
 
 @MainActor
 struct AgeIntroductionView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
     let ageGroup: AgeGroup
     var onBack: () -> Void
     var onContinue: () -> Void
@@ -80,23 +82,40 @@ struct AgeIntroductionView: View {
                         .clipShape(Capsule())
                 }
 
-                Image(previewImageName)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(height: 170)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20)
-                            .stroke(AuraTheme.borderSubtle, lineWidth: 1)
+                if horizontalSizeClass == .regular {
+                    HStack(alignment: .center, spacing: 24) {
+                        PracticeArtworkView(
+                            imageName: previewImageName,
+                            width: 190,
+                            height: 266,
+                            cornerRadius: 20
+                        )
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(headline)
+                                .font(.title2.bold())
+                            Text(subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding()
+                    .auraCardStyle(cornerRadius: 22)
+                } else {
+                    PracticeArtworkView(
+                        imageName: previewImageName,
+                        height: 360,
+                        cornerRadius: 20
                     )
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(headline)
-                        .font(.title2.bold())
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(headline)
+                            .font(.title2.bold())
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 VStack(spacing: 12) {
@@ -126,6 +145,7 @@ struct AgeIntroductionView: View {
                 Text(AgeSafetyPolicy.nonClinicalDisclaimer)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
                     .background(AuraTheme.subtleSurface)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -141,6 +161,7 @@ struct AgeIntroductionView: View {
                 }
             }
             .padding(24)
+            .auraAdaptiveContainer(maxWidth: 920)
         }
     }
 }

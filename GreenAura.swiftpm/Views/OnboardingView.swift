@@ -68,6 +68,7 @@ struct OnboardingView: View {
         }
         .padding(.horizontal, 24)
         .padding(.top, 12)
+        .auraAdaptiveContainer(maxWidth: 640)
     }
 
     private var welcomeSlidesStep: some View {
@@ -124,6 +125,7 @@ struct OnboardingView: View {
             }
             .padding(.horizontal, 36)
             .padding(.bottom, 40)
+            .auraAdaptiveContainer(maxWidth: 520)
         }
     }
 
@@ -210,16 +212,19 @@ struct OnboardingView: View {
                     TextField("Enter a first name or nickname", text: $viewModel.name)
                         .textFieldStyle(.roundedBorder)
 
-                    Text("Aura Figure")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.top, 4)
-
-                    Picker("Aura Figure", selection: $viewModel.selectedGender) {
-                        ForEach(GenderOption.allCases) { option in
-                            Text(option.rawValue).tag(option)
+                    LabeledContent {
+                        Picker("Aura Figure", selection: $viewModel.selectedGender) {
+                            ForEach(GenderOption.allCases) { option in
+                                Text(option.rawValue).tag(option)
+                            }
                         }
+                        .pickerStyle(.menu)
+                        .tint(AuraTheme.primaryGreen)
+                    } label: {
+                        Text("Aura Figure")
+                            .font(.subheadline.weight(.semibold))
                     }
-                    .pickerStyle(.segmented)
+                    .padding(.top, 4)
                 }
                 .padding()
                 .background(AuraTheme.cardBackground)
@@ -239,6 +244,7 @@ struct OnboardingView: View {
                 }
             }
             .padding(24)
+            .auraAdaptiveContainer(maxWidth: 640)
         }
     }
 
@@ -276,6 +282,8 @@ struct OnboardingPageView: View {
                 .resizable()
                 .scaledToFit()
                 .frame(maxHeight: 280)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 24)
 
             Text(title)
                 .font(.title2.bold())
@@ -285,6 +293,7 @@ struct OnboardingPageView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 36)
+                .auraAdaptiveContainer(maxWidth: 520)
 
             Spacer()
         }

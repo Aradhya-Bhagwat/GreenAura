@@ -13,16 +13,26 @@ struct SessionStartView: View {
     var onCancelSession: () -> Void
     var onCompleteSession: (_ startedAt: Date, _ actualSeconds: Int) -> Void
 
+    private enum VisualStage {
+        case introGuide
+        case fadingOutGuide
+        case calmGap
+        case musicVisual
+    }
+
     @State private var audioManager = AudioManager()
     @State private var breathPhase: BreathPhase = .inhale
     @State private var cycleIndex: Int = 0
     @State private var isPaused = false
-    @State private var showGuidanceSteps = true
     @State private var showEndEarlyAlert = false
     @State private var timeRemaining: Int = 0
     @State private var sessionStartDate: Date = Date()
+    @State private var visualStage: VisualStage = .introGuide
+    @State private var guideOpacity: Double = 1.0
+    @State private var ambientOpacity: Double = 0.0
     @State private var countdownTask: Task<Void, Never>?
     @State private var cadenceTask: Task<Void, Never>?
+    @State private var transitionTask: Task<Void, Never>?
 
     private var disableMotion: Bool {
         systemReduceMotion || reduceMotionPreference
@@ -32,9 +42,12 @@ struct SessionStartView: View {
         max(1, durationMinutes * 60)
     }
 
+    private var elapsedSeconds: Int {
+        max(0, totalSeconds - timeRemaining)
+    }
+
     private var sessionProgress: Double {
-        let elapsed = max(0, totalSeconds - timeRemaining)
-        return min(1.0, Double(elapsed) / Double(totalSeconds))
+        return min(1.0, Double(elapsedSeconds) / Double(totalSeconds))
     }
 
     var body: some View {
@@ -90,73 +103,94 @@ struct SessionStartView: View {
 
                 Spacer()
 
-                BreathingAnimation(
-                    cadence: practice.cadence,
-                    phase: breathPhase,
-                    cycleIndex: cycleIndex,
-                    isPaused: isPaused,
-                    reduceMotion: disableMotion
-                )
+                ZStack {
+                    if visualStage == .introGuide || visualStage == .fadingOutGuide {
+                        VStack(spacing: 18) {
+                            PracticeArtworkView(
+                                imageName: practice.imageName,
+                                width: 176,
+                                height: 246,
+                                cornerRadius: 22
+                            )
 
-                VStack(spacing: 8) {
-                    Text(currentBreathCue)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 28)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("First \(max(1, 10 - elapsedSeconds))s Guide • \(currentBreathCue)")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.mint)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .multilineTextAlignment(.center)
 
-                    if showGuidanceSteps {
-                        Text(currentGuidedStep)
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.70))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 36)
+                                Text(practice.stepsText)
+                                    .font(.callout)
+                                    .foregroundStyle(.white.opacity(0.88))
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(16)
+                                    .background(Color.white.opacity(0.08))
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .frame(maxWidth: 520)
+                            .padding(.horizontal, 24)
+                        }
+                        .opacity(guideOpacity)
+                    } else if visualStage == .musicVisual {
+                        VStack(spacing: 22) {
+                            BreathingAnimation(
+                                cadence: practice.cadence,
+                                phase: breathPhase,
+                                cycleIndex: cycleIndex,
+                                isPaused: isPaused,
+                                reduceMotion: disableMotion,
+                                imageName: nil
+                            )
+
+                            if soundscapeEnabled && !audioManager.isMuted && !isPaused {
+                                SoundscapeWaveView(
+                                    isPlaying: true,
+                                    reduceMotion: disableMotion
+                                )
+                            }
+                        }
+                        .opacity(ambientOpacity)
+                    }
+
+                    if isPaused {
+                        Text("Session Paused")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 8)
+                            .background(Color.black.opacity(0.55))
+                            .clipShape(Capsule())
                     }
                 }
-
-                Text(timeString(from: timeRemaining))
-                    .font(.system(size: 36, weight: .light, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .accessibilityLabel("Time remaining \(timeString(from: timeRemaining))")
 
                 Spacer()
 
-                VStack(spacing: 12) {
-                    HStack(spacing: 16) {
-                        Button {
-                            togglePause()
-                        } label: {
-                            Label(isPaused ? "Resume" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 22)
-                                .padding(.vertical, 12)
-                                .background(Color.white.opacity(0.16))
-                                .clipShape(Capsule())
-                        }
-
-                        Button {
-                            showGuidanceSteps.toggle()
-                        } label: {
-                            Label(showGuidanceSteps ? "Hide Guide" : "Show Guide", systemImage: "text.bubble")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 12)
-                                .background(Color.white.opacity(0.10))
-                                .clipShape(Capsule())
-                        }
+                HStack(spacing: 16) {
+                    Button {
+                        togglePause()
+                    } label: {
+                        Label(isPaused ? "Resume" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 12)
+                            .background(Color.white.opacity(0.16))
+                            .clipShape(Capsule())
                     }
-
-                    Text("Breathe comfortably • Pause or stop anytime")
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.45))
                 }
                 .padding(.bottom, 26)
             }
+            .auraAdaptiveContainer(maxWidth: 680)
         }
         .onAppear {
             startSession()
+        }
+        .onChange(of: elapsedSeconds) { _, newValue in
+            if newValue >= 10 && visualStage == .introGuide {
+                beginSmoothTransition()
+            }
         }
         .onDisappear {
             cleanupSession()
@@ -198,19 +232,12 @@ struct SessionStartView: View {
         }
     }
 
-    private var currentGuidedStep: String {
-        let lines = practice.stepsText
-            .components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard !lines.isEmpty else { return practice.tagline }
-        return lines[cycleIndex % lines.count]
-    }
-
     private func startSession() {
-        showGuidanceSteps = initialShowGuidance
         sessionStartDate = Date()
         timeRemaining = totalSeconds
+        visualStage = .introGuide
+        guideOpacity = 1.0
+        ambientOpacity = 0.0
 
         audioManager.onExternalPause = {
             if !isPaused {
@@ -293,11 +320,36 @@ struct SessionStartView: View {
         }
     }
 
+    private func beginSmoothTransition() {
+        guard visualStage == .introGuide else { return }
+        visualStage = .fadingOutGuide
+        transitionTask?.cancel()
+        transitionTask = Task { @MainActor in
+            let fadeDuration: Double = disableMotion ? 0.1 : 0.75
+            withAnimation(.easeInOut(duration: fadeDuration)) {
+                guideOpacity = 0.0
+            }
+            try? await Task.sleep(nanoseconds: UInt64(fadeDuration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+
+            visualStage = .calmGap
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+
+            visualStage = .musicVisual
+            withAnimation(disableMotion ? nil : .easeInOut(duration: 0.85)) {
+                ambientOpacity = 1.0
+            }
+        }
+    }
+
     private func cleanupSession() {
         countdownTask?.cancel()
         cadenceTask?.cancel()
+        transitionTask?.cancel()
         countdownTask = nil
         cadenceTask = nil
+        transitionTask = nil
         audioManager.onExternalPause = nil
         audioManager.stopSound()
     }
@@ -306,5 +358,39 @@ struct SessionStartView: View {
         let minutes = totalSeconds / 60
         let seconds = totalSeconds % 60
         return String(format: "%02d:%02d", minutes, seconds)
+    }
+}
+
+/// Gentle animated waveform displayed after the initial 10-second visual guide disappears while the calming soundscape plays.
+private struct SoundscapeWaveView: View {
+    let isPlaying: Bool
+    let reduceMotion: Bool
+
+    private let baseHeights: [CGFloat] = [10, 18, 28, 20, 34, 20, 28, 18, 10]
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying || reduceMotion)) { timeline in
+            let phase = timeline.date.timeIntervalSinceReferenceDate * 2.2
+            HStack(spacing: 6) {
+                ForEach(0..<baseHeights.count, id: \.self) { index in
+                    let offset = Double(index) * 0.65
+                    let wave = (isPlaying && !reduceMotion)
+                        ? (0.45 + 0.55 * abs(sin(phase + offset)))
+                        : 0.45
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.mint.opacity(0.90), AuraTheme.primaryGreen.opacity(0.65)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: 4, height: max(6, baseHeights[index] * wave))
+                }
+            }
+            .frame(height: 38)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isPlaying ? "Calm soundscape playing" : "Calm soundscape paused")
     }
 }

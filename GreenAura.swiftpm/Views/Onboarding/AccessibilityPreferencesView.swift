@@ -127,6 +127,7 @@ struct AccessibilityPreferencesView: View {
                 .disabled(isSaving)
             }
             .padding(24)
+            .auraAdaptiveContainer(maxWidth: 640)
         }
     }
 }

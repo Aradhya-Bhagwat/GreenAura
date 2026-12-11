@@ -511,3 +511,10 @@ enum SessionStatus: String, Codable, Sendable {
         }
     }
 }
+
+enum SessionLaunchOrigin: Sendable, Equatable {
+    case todaysRecommendation
+    case weeklyPlan
+    case explorePractice
+    case quickWellness
+}

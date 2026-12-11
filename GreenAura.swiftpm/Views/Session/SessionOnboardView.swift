@@ -15,7 +15,7 @@ struct SessionOnboardView: View {
     @State private var soundscapeEnabled: Bool = true
     @State private var addPhotos: Bool = false
     @State private var showPhotoOptions = false
-    @State private var showInstructions = false
+    @State private var showInstructions = true
     @State private var beforeImage: UIImage?
     @State private var preMood: MoodState?
 
@@ -38,7 +38,7 @@ struct SessionOnboardView: View {
 
                 Spacer()
 
-                Text("Prepare Your Pause")
+                Text("Meditation Information")
                     .font(.headline)
 
                 Spacer()
@@ -46,6 +46,7 @@ struct SessionOnboardView: View {
                 Spacer().frame(width: 40)
             }
             .padding(.horizontal)
+            .auraAdaptiveContainer(maxWidth: 680)
 
             ScrollView {
                 VStack(spacing: 16) {
@@ -95,6 +96,8 @@ struct SessionOnboardView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 10))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("\(mins) minutes")
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
                             }
                         }
                     }
@@ -133,6 +136,7 @@ struct SessionOnboardView: View {
                                             .clipShape(Capsule())
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                                 }
                             }
                         }
@@ -167,12 +171,13 @@ struct SessionOnboardView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(AuraTheme.borderSubtle, lineWidth: 1))
                 }
                 .padding(.horizontal)
+                .auraAdaptiveContainer(maxWidth: 680)
             }
 
             Button {
                 onStart(selectedPractice, selectedDuration, beforeImage, preMood, soundscapeEnabled)
             } label: {
-                Text("Start \(selectedPractice.name)")
+                Text("Continue")
                     .font(.headline.bold())
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -182,6 +187,7 @@ struct SessionOnboardView: View {
             }
             .padding(.horizontal, 36)
             .padding(.bottom, 16)
+            .auraAdaptiveContainer(maxWidth: 520)
         }
         .padding(.top, 12)
         .background(AuraTheme.background.ignoresSafeArea())
@@ -209,35 +215,62 @@ struct SessionOnboardView: View {
     }
 
     private var practiceIntroductionCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Image(selectedPractice.imageName)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 56, height: 56)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                PracticeArtworkView(
+                    imageName: selectedPractice.imageName,
+                    width: 110,
+                    height: 156,
+                    cornerRadius: 14
+                )
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text(selectedPractice.name)
-                            .font(.headline)
-                        Text(selectedPractice.category)
-                            .font(.caption2.bold())
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(AuraTheme.primaryGreen.opacity(0.14))
-                            .foregroundStyle(AuraTheme.primaryGreen)
-                            .clipShape(Capsule())
-                    }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(selectedPractice.name)
+                        .font(.title3.bold())
+                    Text(selectedPractice.category)
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(AuraTheme.primaryGreen.opacity(0.14))
+                        .foregroundStyle(AuraTheme.primaryGreen)
+                        .clipShape(Capsule())
                     Text("Expected duration: \(selectedDuration) min")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Text(selectedPractice.displayDescription(for: ageGroup))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Text(selectedPractice.displayDescription(for: ageGroup))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Label(selectedPractice.breathCycleSummary, systemImage: "wind")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AuraTheme.primaryGreen)
+
+                if ageGroup != .child {
+                    Text(selectedPractice.originAndMeaning)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                ForEach(selectedPractice.emotionalBenefits, id: \.self) { benefit in
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(AuraTheme.primaryGreen)
+                        Text(benefit)
+                            .font(.caption)
+                            .foregroundStyle(.primary.opacity(0.85))
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AuraTheme.subtleSurface)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
 
             DisclosureGroup("How to Practise", isExpanded: $showInstructions) {
                 Text(selectedPractice.stepsText)

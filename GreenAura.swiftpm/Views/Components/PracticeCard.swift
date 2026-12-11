@@ -10,11 +10,12 @@ struct PracticeCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Image(practice.imageName)
-                .resizable()
-                .scaledToFill()
-                .frame(width: isPad ? 200 : 148, height: isPad ? 250 : 180)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+            PracticeArtworkView(
+                imageName: practice.imageName,
+                width: isPad ? 200 : 148,
+                height: isPad ? 270 : 200,
+                cornerRadius: 16
+            )
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(practice.name)
@@ -36,5 +37,6 @@ struct PracticeCard: View {
         }
         .frame(width: isPad ? 200 : 148, alignment: .leading)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(practice.name), \(practice.category)")
     }
 }

@@ -257,13 +257,9 @@ final class ScheduledRoutine {
         return repeatWeekdays.contains(weekday)
     }
 
-    /// Evaluates whether the routine is currently within its recommended reminder window (+/- 30 min).
+    /// Evaluates whether the routine is currently within its recommended reminder window (+/- 30 min) and pending today.
     func isWithinRecommendedWindow(now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        let key = now.dayKey
-        if attendedDateKeys.contains(key) || skippedDateKeys.contains(key) {
-            return false
-        }
-        guard isScheduled(on: now, calendar: calendar) else { return false }
+        guard canStart(on: now, calendar: calendar) else { return false }
         let comps = calendar.dateComponents([.hour, .minute], from: scheduledDate)
         guard let targetToday = calendar.date(
             bySettingHour: comps.hour ?? 8,
@@ -277,26 +273,65 @@ final class ScheduledRoutine {
         return now >= windowStart && now <= windowEnd
     }
 
+    /// True only when the routine is scheduled on `now`'s calendar day/date and has not yet been completed today.
+    func canStart(on now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard isScheduled(on: now, calendar: calendar) else { return false }
+        return !attendedDateKeys.contains(now.dayKey)
+    }
+
+    /// Returns the next upcoming scheduled date (including today if pending), or nil if a one-time routine is in the past.
+    func nextScheduledDate(from now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        guard isActive else { return nil }
+        let todayStart = calendar.startOfDay(for: now)
+        let timeComps = calendar.dateComponents([.hour, .minute], from: scheduledDate)
+        let hour = timeComps.hour ?? 8
+        let minute = timeComps.minute ?? 0
+
+        if scheduleType == .oneTime {
+            let targetStart = calendar.startOfDay(for: scheduledDate)
+            if targetStart < todayStart {
+                return nil
+            }
+            if targetStart == todayStart && attendedDateKeys.contains(now.dayKey) {
+                return nil
+            }
+            return scheduledDate
+        }
+
+        for offset in 0...7 {
+            guard let candidateDay = calendar.date(byAdding: .day, value: offset, to: todayStart) else { continue }
+            if isScheduled(on: candidateDay, calendar: calendar) {
+                if offset == 0 && attendedDateKeys.contains(candidateDay.dayKey) {
+                    continue
+                }
+                return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: candidateDay) ?? candidateDay
+            }
+        }
+        return nil
+    }
+
+    func availabilityLabel(on now: Date = Date(), calendar: Calendar = .current) -> String {
+        if isScheduled(on: now, calendar: calendar) {
+            return attendedDateKeys.contains(now.dayKey) ? "Done for today" : "Available anytime today"
+        }
+        if let nextDate = nextScheduledDate(from: now, calendar: calendar) {
+            if scheduleType == .oneTime {
+                return "Scheduled: \(nextDate.weekdayShortString), \(nextDate.dayNumberString)"
+            }
+            return "Next: \(nextDate.weekdayFullString)"
+        }
+        return "Schedule ended"
+    }
+
     func status(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> SessionStatus? {
         guard isScheduled(on: date, calendar: calendar) else { return nil }
         let key = date.dayKey
         if attendedDateKeys.contains(key) { return .attended }
         if skippedDateKeys.contains(key) { return .skipped }
 
-        let comps = calendar.dateComponents([.hour, .minute], from: scheduledDate)
-        if let targetTime = calendar.date(
-            bySettingHour: comps.hour ?? 8,
-            minute: comps.minute ?? 0,
-            second: 0,
-            of: date
-        ) {
-            let endOfGrace = targetTime.addingTimeInterval(60 * 60)
-            if calendar.isDate(date, inSameDayAs: now) && now <= endOfGrace {
-                return .scheduled
-            }
-            if date < calendar.startOfDay(for: now) || (calendar.isDate(date, inSameDayAs: now) && now > endOfGrace) {
-                return .skipped
-            }
+        // A scheduled session stays open for the entire calendar day; it becomes missed (.skipped) once that day passes.
+        if calendar.startOfDay(for: date) < calendar.startOfDay(for: now) {
+            return .skipped
         }
         return .scheduled
     }
@@ -326,6 +361,7 @@ final class SessionRecord {
     var helpfulnessFeedbackRaw: String?
     var durationFeedbackRaw: String?
     var interestedInSimilar: Bool?
+    var isExtraActivity: Bool = false
 
     init(
         id: UUID = UUID(),
@@ -341,7 +377,8 @@ final class SessionRecord {
         helpfulnessRating: Int? = nil,
         helpfulnessFeedback: SessionHelpfulnessFeedback? = nil,
         durationFeedback: DurationFeedback? = nil,
-        interestedInSimilar: Bool? = nil
+        interestedInSimilar: Bool? = nil,
+        isExtraActivity: Bool = false
     ) {
         self.id = id
         self.practiceId = practiceId
@@ -357,6 +394,7 @@ final class SessionRecord {
         self.helpfulnessFeedbackRaw = helpfulnessFeedback?.rawValue
         self.durationFeedbackRaw = durationFeedback?.rawValue
         self.interestedInSimilar = interestedInSimilar
+        self.isExtraActivity = isExtraActivity
     }
 
     var preMood: MoodState? {
@@ -414,6 +452,7 @@ final class MomentEntry {
     var predefinedReflections: [String]
     var reflectionText: String?
     var extractedThemes: [String]
+    var isExtraActivity: Bool = false
 
     init(
         id: UUID = UUID(),
@@ -430,7 +469,8 @@ final class MomentEntry {
         postMood: MoodState? = nil,
         predefinedReflections: [String] = [],
         reflectionText: String? = nil,
-        extractedThemes: [String] = []
+        extractedThemes: [String] = [],
+        isExtraActivity: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -447,10 +487,14 @@ final class MomentEntry {
         self.predefinedReflections = predefinedReflections
         self.reflectionText = reflectionText
         self.extractedThemes = extractedThemes
+        self.isExtraActivity = isExtraActivity
     }
 
     var categoryName: String {
-        Practice.find(byID: practiceId)?.category ?? "Wellness"
+        if practiceId == 0 {
+            return "Quick Breath"
+        }
+        return Practice.find(byID: practiceId)?.category ?? "Wellness"
     }
 
     var preMood: MoodState? { preMoodRaw.flatMap(MoodState.init(rawValue:)) }

@@ -25,7 +25,7 @@ struct MomentsView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Moments")
-                            .font(.system(size: 34, weight: .bold))
+                            .font(.largeTitle.bold())
                         Text("Your Personal Growth Branch")
                             .foregroundStyle(.secondary)
                     }
@@ -49,6 +49,7 @@ struct MomentsView: View {
                                 )
                                 .frame(height: CGFloat(max(filtered.count, 1)) * 300 + CGFloat(dateSections.count * 40))
                                 .padding(.top, 28)
+                                .accessibilityHidden(true)
 
                             VStack(spacing: 28) {
                                 ForEach(dateSections) { section in
@@ -85,6 +86,7 @@ struct MomentsView: View {
                     }
                 }
                 .padding(.bottom, 80)
+                .auraAdaptiveContainer(maxWidth: 820)
             }
             .background(AuraTheme.background.ignoresSafeArea())
         }
@@ -103,6 +105,9 @@ struct MomentsView: View {
                 progressTile(value: "\(progress.totalSessions)", label: "Sessions")
                 progressTile(value: "\(progress.totalMinutes)m", label: "Mindful Time")
                 progressTile(value: "\(progress.practicesExploredCount)", label: "Practices")
+                if progress.extraSessionsCount > 0 {
+                    progressTile(value: "+\(progress.extraSessionsCount)", label: "Extra Plan")
+                }
             }
 
             Text(progress.encouragingMessage)
@@ -158,6 +163,7 @@ struct MomentsView: View {
                 .overlay(Capsule().stroke(AuraTheme.borderSubtle, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var emptyStateView: some View {
@@ -240,10 +246,21 @@ struct MemoryCard: View {
             .clipped()
 
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
+                HStack(spacing: 6) {
                     Text(moment.categoryName.uppercased())
                         .font(.caption2.bold())
                         .foregroundStyle(AuraTheme.primaryGreen)
+
+                    if moment.isExtraActivity {
+                        Text("EXTRA")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.mint.opacity(0.20))
+                            .foregroundStyle(AuraTheme.primaryGreen)
+                            .clipShape(Capsule())
+                    }
+
                     Spacer()
                     Text("\(moment.durationMinutes)m")
                         .font(.caption2.bold())
@@ -252,6 +269,12 @@ struct MemoryCard: View {
 
                 Text(moment.practiceName)
                     .font(.headline.bold())
+
+                if moment.isExtraActivity {
+                    Text("Beyond your decided schedule")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AuraTheme.primaryGreen)
+                }
 
                 if let shift = moment.moodShiftSummary {
                     Text(shift)

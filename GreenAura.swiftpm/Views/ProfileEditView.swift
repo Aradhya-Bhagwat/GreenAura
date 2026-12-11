@@ -189,6 +189,7 @@ struct ProfileEditView: View {
                     }
                 }
                 .padding()
+                .auraAdaptiveContainer(maxWidth: 680)
             }
             .background(AuraTheme.background.ignoresSafeArea())
             .navigationTitle("Your Profile")
@@ -244,6 +245,7 @@ struct ProfileEditView: View {
                         PrivacyDetailsContent(ageGroup: selectedAgeGroup)
                     }
                     .padding()
+                    .auraAdaptiveContainer(maxWidth: 680)
                 }
                 .background(AuraTheme.background.ignoresSafeArea())
                 .navigationTitle("Privacy & Wellness")

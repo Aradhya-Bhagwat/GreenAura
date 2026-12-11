@@ -38,6 +38,10 @@ final class QuestionnaireViewModel {
 
     private var activeSnapshot: QuestionnaireSnapshot?
 
+    var savedSnapshot: QuestionnaireSnapshot? {
+        activeSnapshot
+    }
+
     init(
         ageGroup: AgeGroup,
         existingSnapshot: QuestionnaireSnapshot? = nil
@@ -154,20 +158,21 @@ final class QuestionnaireViewModel {
         }
     }
 
-    /// Preliminary non-ML practice suggestions purely for Milestone 3 preview framing.
+    /// Preliminary rules-matched practice suggestions for Milestone 3 preview framing (no ML inference).
     var preliminaryPracticeMatches: [Practice] {
-        let eligible = AgeSafetyPolicy.eligiblePractices(for: ageGroup)
-        let matchingActivity = eligible.filter { selectedActivities.contains($0.activityType) }
-        if !matchingActivity.isEmpty {
-            return Array(matchingActivity.prefix(2))
-        }
-        let matchingGoal = eligible.filter { practice in
-            !selectedGoals.isDisjoint(with: practice.supportedGoals)
-        }
-        if !matchingGoal.isEmpty {
-            return Array(matchingGoal.prefix(2))
-        }
-        return Array(eligible.prefix(2))
+        let context = RecommendationContext(
+            ageGroup: ageGroup,
+            lifestyle: lifestyle,
+            challengeWindow: challengeWindow,
+            availableMinutes: preferredSessionMinutes,
+            preferredTime: preferredTime,
+            experience: experience,
+            goals: selectedGoals.isEmpty ? [.stressRelief] : Array(selectedGoals),
+            preferredActivities: Array(selectedActivities),
+            currentMood: currentMood
+        )
+        let ranked = RulesBasedRecommendationEngine().recommendPractices(for: context)
+        return Array(ranked.prefix(2).map(\.practice))
     }
 
     func toggleGoal(_ goal: WellnessGoal) {

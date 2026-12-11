@@ -108,6 +108,7 @@ struct PrivacyConsentView: View {
                 .disabled(!viewModel.canAdvanceFromPrivacy)
             }
             .padding(24)
+            .auraAdaptiveContainer(maxWidth: 640)
         }
         .alert("Erase All Local Data?", isPresented: $showEraseAlert) {
             Button("Cancel", role: .cancel) {}

@@ -129,27 +129,34 @@ struct TimeAndScheduleStepView: View {
                     Text("How much time can you comfortably spend each day?")
                         .font(.subheadline.weight(.semibold))
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(viewModel.dailyTimeOptions, id: \.minutes) { option in
-                                let isSelected = viewModel.availableDailyMinutes == option.minutes
-                                Button {
-                                    viewModel.selectDailyTime(option.minutes)
-                                } label: {
-                                    Text(option.label)
-                                        .font(.subheadline.bold())
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 12)
-                                        .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.cardBackground)
-                                        .foregroundStyle(isSelected ? .white : .primary)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 12)
-                                                .stroke(isSelected ? AuraTheme.primaryGreen : AuraTheme.borderSubtle, lineWidth: 1)
-                                        )
-                                }
-                                .buttonStyle(.plain)
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: 8),
+                            GridItem(.flexible(), spacing: 8),
+                            GridItem(.flexible(), spacing: 8)
+                        ],
+                        spacing: 8
+                    ) {
+                        ForEach(viewModel.dailyTimeOptions, id: \.minutes) { option in
+                            let isSelected = viewModel.availableDailyMinutes == option.minutes
+                            Button {
+                                viewModel.selectDailyTime(option.minutes)
+                            } label: {
+                                Text(option.label)
+                                    .font(.subheadline.bold())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                                    .padding(.horizontal, 8)
+                                    .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.cardBackground)
+                                    .foregroundStyle(isSelected ? .white : .primary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .stroke(isSelected ? AuraTheme.primaryGreen : AuraTheme.borderSubtle, lineWidth: 1)
+                                    )
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -188,7 +195,7 @@ struct TimeAndScheduleStepView: View {
                                     .font(.caption.weight(.semibold))
                                     .multilineTextAlignment(.leading)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: 54, maxHeight: .infinity, alignment: .leading)
                             .padding(12)
                             .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.cardBackground)
                             .foregroundStyle(isSelected ? .white : .primary)
@@ -439,11 +446,12 @@ struct PlanPreviewStepView: View {
 
                 ForEach(viewModel.preliminaryPracticeMatches) { practice in
                     HStack(spacing: 12) {
-                        Image(practice.imageName)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 52, height: 52)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        PracticeArtworkView(
+                            imageName: practice.imageName,
+                            width: 56,
+                            height: 80,
+                            cornerRadius: 10
+                        )
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(practice.name)
@@ -484,13 +492,21 @@ private struct FlowTagList: View {
     let tags: [String]
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 6)], alignment: .leading, spacing: 6) {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 8),
+                GridItem(.flexible(), spacing: 8)
+            ],
+            alignment: .leading,
+            spacing: 8
+        ) {
             ForEach(tags, id: \.self) { tag in
                 Text(tag)
                     .font(.caption2.weight(.semibold))
+                    .lineLimit(2)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 38, maxHeight: .infinity, alignment: .leading)
                     .background(AuraTheme.subtleSurface)
                     .foregroundStyle(AuraTheme.primaryGreen)
                     .clipShape(RoundedRectangle(cornerRadius: 8))

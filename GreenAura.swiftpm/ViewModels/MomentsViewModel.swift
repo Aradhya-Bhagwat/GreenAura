@@ -13,6 +13,7 @@ struct MomentsProgressSummary: Sendable, Equatable {
     let totalMinutes: Int
     let practicesExploredCount: Int
     let totalMomentsCaptured: Int
+    let extraSessionsCount: Int
     let encouragingMessage: String
 }
 
@@ -66,12 +67,15 @@ final class MomentsViewModel {
         let exploredCount = Set(
             completed.map(\.practiceId) + moments.map(\.practiceId)
         ).count
+        let extraSessionsCount = moments.filter(\.isExtraActivity).count
 
         let message: String
         if totalSessions == 0 {
             message = ageGroup == .child
                 ? "Every calm breath grows a new leaf on your branch."
                 : "Your timeline fills naturally with each mindful pause—at your own pace."
+        } else if extraSessionsCount > 0 {
+            message = "You've gathered \(totalMinutes) mindful minutes, including \(extraSessionsCount) extra \(extraSessionsCount == 1 ? "session" : "sessions") beyond your decided schedule!"
         } else if totalSessions < 3 {
             message = "You've taken \(totalSessions) mindful \(totalSessions == 1 ? "pause" : "pauses")—a calm start."
         } else {
@@ -83,6 +87,7 @@ final class MomentsViewModel {
             totalMinutes: totalMinutes,
             practicesExploredCount: exploredCount,
             totalMomentsCaptured: moments.count,
+            extraSessionsCount: extraSessionsCount,
             encouragingMessage: message
         )
     }

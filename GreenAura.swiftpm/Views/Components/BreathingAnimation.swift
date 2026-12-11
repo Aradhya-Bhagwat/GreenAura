@@ -14,6 +14,7 @@ struct BreathingAnimation: View {
     let cycleIndex: Int
     let isPaused: Bool
     let reduceMotion: Bool
+    var imageName: String? = nil
 
     private var isExpanding: Bool {
         phase == .inhale || phase == .holdIn
@@ -78,21 +79,35 @@ struct BreathingAnimation: View {
                 energizingRings
             }
 
-            // Center orb
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [primaryColor.opacity(0.70), .green.opacity(0.38)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+            // Center orb / practice illustration animation
+            if let imageName {
+                Image(imageName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 124, height: 152)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .stroke(Color.white.opacity(0.28), lineWidth: 1.5)
                     )
-                )
-                .frame(width: 124, height: 124)
-                .scaleEffect(reduceMotion || isPaused ? 1.0 : (isExpanding ? 1.12 : 0.88))
-                .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 1))
-                .shadow(color: primaryColor.opacity(0.42), radius: 18)
+                    .scaleEffect(reduceMotion || isPaused ? 1.0 : (isExpanding ? 1.12 : 0.90))
+                    .shadow(color: primaryColor.opacity(0.42), radius: 18)
+            } else {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [primaryColor.opacity(0.70), .green.opacity(0.38)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 124, height: 124)
+                    .scaleEffect(reduceMotion || isPaused ? 1.0 : (isExpanding ? 1.12 : 0.88))
+                    .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 1))
+                    .shadow(color: primaryColor.opacity(0.42), radius: 18)
 
-            centerIcon
+                centerIcon
+            }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: phaseAnimationDuration), value: phase)
         .accessibilityHidden(true)

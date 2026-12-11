@@ -5,12 +5,12 @@ private struct SessionLaunchRequest: Identifiable {
     let id = UUID()
     let practice: Practice?
     let routine: ScheduledRoutine?
+    let origin: SessionLaunchOrigin
 }
 
 @MainActor
 struct TheBlendView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(NotificationManager.self) private var notificationManager
     @Environment(ImageStorageService.self) private var imageStorage
 
@@ -33,9 +33,6 @@ struct TheBlendView: View {
     private var gender: GenderOption { profile?.gender ?? .preferNotToSay }
     private var completedSnapshot: QuestionnaireSnapshot? {
         snapshots.first(where: \.isCompleted)
-    }
-    private var isRegularWidth: Bool {
-        horizontalSizeClass == .regular
     }
 
     var body: some View {
@@ -72,35 +69,24 @@ struct TheBlendView: View {
                             incompleteQuestionnaireBanner
                         }
 
-                        if isRegularWidth {
-                            HStack(alignment: .top, spacing: 18) {
-                                todaySection(rankedPractices: rankedPractices)
-                                    .frame(maxWidth: .infinity)
-                                AuraVisualizerCard(
-                                    gender: gender,
-                                    progress: progress,
-                                    auraPercentage: auraPercentage,
-                                    motivationText: viewModel.auraMotivation(for: progress, ageGroup: ageGroup),
-                                    reduceMotionPreference: profile?.reduceMotionEnabled ?? false,
-                                    onInfoTap: { showAuraInfo = true }
-                                )
-                                .frame(maxWidth: .infinity)
-                            }
-                            .padding(.horizontal)
-                        } else {
+                        if !viewModel.hasCompletedTodayRecommendationOrPlan(
+                            routines: routines,
+                            records: sessionRecords,
+                            now: now
+                        ) {
                             todaySection(rankedPractices: rankedPractices)
                                 .padding(.horizontal)
-
-                            AuraVisualizerCard(
-                                gender: gender,
-                                progress: progress,
-                                auraPercentage: auraPercentage,
-                                motivationText: viewModel.auraMotivation(for: progress, ageGroup: ageGroup),
-                                reduceMotionPreference: profile?.reduceMotionEnabled ?? false,
-                                onInfoTap: { showAuraInfo = true }
-                            )
-                            .padding(.horizontal)
                         }
+
+                        AuraVisualizerCard(
+                            gender: gender,
+                            progress: progress,
+                            auraPercentage: auraPercentage,
+                            motivationText: viewModel.auraMotivation(for: progress, ageGroup: ageGroup),
+                            reduceMotionPreference: profile?.reduceMotionEnabled ?? false,
+                            onInfoTap: { showAuraInfo = true }
+                        )
+                        .padding(.horizontal)
 
                         QuickActivitiesBar(actions: viewModel.quickActivities(for: ageGroup)) { action in
                             handleQuickAction(action)
@@ -149,7 +135,7 @@ struct TheBlendView: View {
                 routine: routine,
                 todayStatus: routine.status(for: Date(), now: Date()),
                 onStartSession: {
-                    launchRequest = SessionLaunchRequest(practice: routine.practice, routine: routine)
+                    launchRequest = SessionLaunchRequest(practice: routine.practice, routine: routine, origin: .weeklyPlan)
                 }
             )
         }
@@ -161,20 +147,30 @@ struct TheBlendView: View {
         }
         .fullScreenCover(item: $launchRequest) { request in
             let now = Date()
+            let isExtraQuick = request.origin == .quickWellness
+            let matchedRoutine = isExtraQuick ? nil : (
+                request.routine ?? viewModel.matchingPendingTodayRoutine(
+                    forPracticeID: request.practice?.id,
+                    routines: routines,
+                    now: now
+                )
+            )
             let startPct = viewModel.calculateAuraPercentage(
                 routines: routines,
                 records: sessionRecords,
                 referenceDate: now
             )
-            let endPct = viewModel.calculateAuraPercentage(
+            let endPct = isExtraQuick ? startPct : viewModel.calculateAuraPercentage(
                 routines: routines,
                 records: sessionRecords,
                 referenceDate: now,
-                includingRoutineID: request.routine?.id
+                includingRoutineID: matchedRoutine?.id,
+                includingUnlinkedPracticeID: request.practice?.id ?? matchedRoutine?.practiceId
             )
             SessionCoordinatorView(
-                initialPractice: request.practice ?? request.routine?.practice,
-                routine: request.routine,
+                initialPractice: request.practice ?? matchedRoutine?.practice,
+                routine: matchedRoutine,
+                origin: request.origin,
                 startPercentage: startPct,
                 endPercentage: endPct
             )
@@ -189,10 +185,18 @@ struct TheBlendView: View {
                 }
             }
         }
-        .alert("Aura Resonance", isPresented: $showAuraInfo) {
-            Button("Got it", role: .cancel) {}
-        } message: {
-            Text("Your Aura reflects real sessions completed this week—either planned routines you finished or spontaneous mindful pauses.")
+        .sheet(isPresented: $showAuraInfo) {
+            let summary = viewModel.weeklyProgressSummary(
+                routines: routines,
+                records: sessionRecords,
+                referenceDate: Date()
+            )
+            AuraInfoSheet(
+                gender: profile?.gender ?? .preferNotToSay,
+                scheduledCount: summary.scheduledCount,
+                attendedCount: summary.scheduledCount > 0 ? summary.attendedScheduledCount : min(5, summary.totalCompletedThisWeek),
+                reduceMotionPreference: profile?.reduceMotionEnabled ?? false
+            )
         }
     }
 
@@ -200,7 +204,7 @@ struct TheBlendView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("The Blend")
-                    .font(.system(size: 34, weight: .bold))
+                    .font(.largeTitle.bold())
                 Text(viewModel.personalizedGreeting(for: profile, now: now))
                     .font(.headline)
                 Text(viewModel.supportiveSubtitle(for: ageGroup, now: now))
@@ -287,9 +291,11 @@ struct TheBlendView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(AuraTheme.deepCTA)
+
+                Spacer(minLength: 0)
             }
             .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(AuraTheme.cardBackground)
             .clipShape(RoundedRectangle(cornerRadius: AuraTheme.cardCornerRadius))
             .overlay(RoundedRectangle(cornerRadius: AuraTheme.cardCornerRadius).stroke(AuraTheme.borderSubtle, lineWidth: 1))
@@ -313,24 +319,30 @@ struct TheBlendView: View {
             }
 
             HStack(spacing: 14) {
-                Image(recommended.practice.imageName)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 70, height: 70)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                PracticeArtworkView(
+                    imageName: recommended.practice.imageName,
+                    width: 88,
+                    height: 126,
+                    cornerRadius: 14
+                )
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(recommended.practice.name)
                         .font(.title3.bold())
+                    Text(recommended.practice.tagline)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AuraTheme.primaryGreen)
                     Text(recommended.explanationSummary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(3)
+                        .lineLimit(4)
                 }
             }
 
+            Spacer(minLength: 0)
+
             Button {
-                launchRequest = SessionLaunchRequest(practice: recommended.practice, routine: nil)
+                launchRequest = SessionLaunchRequest(practice: recommended.practice, routine: nil, origin: .todaysRecommendation)
             } label: {
                 Label("Start \(recommended.practice.name)", systemImage: "play.fill")
                     .font(.subheadline.bold())
@@ -342,6 +354,7 @@ struct TheBlendView: View {
             }
         }
         .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(AuraTheme.cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: AuraTheme.cardCornerRadius))
         .overlay(RoundedRectangle(cornerRadius: AuraTheme.cardCornerRadius).stroke(AuraTheme.borderSubtle, lineWidth: 1))
@@ -354,9 +367,15 @@ struct TheBlendView: View {
                     Text("Weekly Wellness Plan")
                         .font(.headline)
                     if let next = viewModel.nextUpcomingRoutine(from: routines, now: now) {
-                        Text("Next: \(next.practice?.name ?? next.title) at \(next.scheduledDate.shortTimeString)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        if next.canStart(on: now) {
+                            Text("Today: \(next.practice?.name ?? next.title) • Available anytime today")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if let nextDate = next.nextScheduledDate(from: now) {
+                            Text("Next: \(next.practice?.name ?? next.title) on \(nextDate.weekdayFullString) at \(next.scheduledDate.shortTimeString)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Spacer()
@@ -420,18 +439,22 @@ struct TheBlendView: View {
                     ForEach(routines) { routine in
                         let todayStatus = routine.status(for: now, now: now)
                         let isLive = routine.isWithinRecommendedWindow(now: now)
+                        let canStartToday = routine.canStart(on: now)
+                        let availabilityText = routine.availabilityLabel(on: now)
                         SessionRow(
                             title: routine.title,
                             practiceName: routine.practice?.name ?? "Meditation",
                             time: routine.scheduledDate.shortTimeString,
                             days: routine.scheduleType == .repetitive ? routine.formattedDays : nil,
                             todayStatus: todayStatus,
+                            canStartToday: canStartToday,
+                            availabilityText: availabilityText,
                             isRecommendedNow: isLive,
                             inspectAction: {
                                 selectedRoutineForDetail = routine
                             },
                             startAction: {
-                                launchRequest = SessionLaunchRequest(practice: routine.practice, routine: routine)
+                                launchRequest = SessionLaunchRequest(practice: routine.practice, routine: routine, origin: .weeklyPlan)
                             }
                         )
                     }
@@ -442,12 +465,15 @@ struct TheBlendView: View {
     }
 
     private func recommendedActivitiesSection(ranked: [RecommendedPractice]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let rankedIDs = Set(ranked.map { $0.practice.id })
+        let additionalCatalog = allPractices.filter { !rankedIDs.contains($0.id) }
+
+        return VStack(alignment: .leading, spacing: 12) {
             Text("Explore Practices")
                 .font(.headline)
                 .padding(.horizontal)
 
-            if ranked.isEmpty {
+            if ranked.isEmpty && additionalCatalog.isEmpty {
                 Text("Practices are temporarily unavailable.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -469,6 +495,21 @@ struct TheBlendView: View {
                             }
                             .buttonStyle(.plain)
                         }
+
+                        ForEach(additionalCatalog) { practice in
+                            NavigationLink(
+                                destination: PracticeDetailView(
+                                    practice: practice,
+                                    recommendationReason: nil
+                                )
+                            ) {
+                                PracticeCard(
+                                    practice: practice,
+                                    reasonBadge: (practice.requiresTeenOrAdult && ageGroup == .child) ? "Best for Ages 13+" : nil
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     .padding(.horizontal)
                 }
@@ -481,7 +522,7 @@ struct TheBlendView: View {
         case .quickBreath:
             showQuickBreath = true
         case .practice(let practice):
-            launchRequest = SessionLaunchRequest(practice: practice, routine: nil)
+            launchRequest = SessionLaunchRequest(practice: practice, routine: nil, origin: .quickWellness)
         }
     }
 }
@@ -492,6 +533,8 @@ struct SessionRow: View {
     let time: String
     let days: String?
     let todayStatus: SessionStatus?
+    var canStartToday: Bool = true
+    var availabilityText: String = ""
     let isRecommendedNow: Bool
     var inspectAction: () -> Void
     var startAction: () -> Void
@@ -500,21 +543,9 @@ struct SessionRow: View {
         HStack(spacing: 12) {
             Button(action: inspectAction) {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(title)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.primary)
-
-                        if todayStatus == .skipped {
-                            Text("Earlier")
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Color.orange.opacity(0.14))
-                                .foregroundStyle(.orange)
-                                .clipShape(Capsule())
-                        }
-                    }
+                    Text(title)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.primary)
 
                     HStack(spacing: 6) {
                         Text(practiceName)
@@ -528,6 +559,12 @@ struct SessionRow: View {
                     }
                     .font(.caption)
                     .lineLimit(1)
+
+                    if !availabilityText.isEmpty {
+                        Text(availabilityText)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(todayStatus == .attended ? .green : (canStartToday ? AuraTheme.primaryGreen : .secondary))
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -539,20 +576,30 @@ struct SessionRow: View {
                 Label("Done", systemImage: "checkmark.circle.fill")
                     .font(.caption.bold())
                     .foregroundStyle(.green)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
                     .background(Color.green.opacity(0.12))
                     .clipShape(Capsule())
             } else {
-                Button(isRecommendedNow ? "Start Now" : "Start") {
+                Button(isRecommendedNow && canStartToday ? "Start Now" : "Start") {
                     startAction()
                 }
+                .disabled(!canStartToday)
                 .font(.caption.bold())
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(isRecommendedNow ? AuraTheme.deepCTA : AuraTheme.primaryGreen.opacity(0.16))
-                .foregroundStyle(isRecommendedNow ? Color.white : AuraTheme.primaryGreen)
+                .background(
+                    canStartToday
+                        ? (isRecommendedNow ? AuraTheme.deepCTA : AuraTheme.primaryGreen.opacity(0.16))
+                        : Color.gray.opacity(0.14)
+                )
+                .foregroundStyle(
+                    canStartToday
+                        ? (isRecommendedNow ? Color.white : AuraTheme.primaryGreen)
+                        : Color.secondary.opacity(0.7)
+                )
                 .clipShape(Capsule())
+                .accessibilityLabel(canStartToday ? "Start \(title), \(practiceName)" : "Start disabled until \(availabilityText)")
             }
         }
         .padding()
@@ -588,17 +635,21 @@ struct CalendarDay: View {
     var body: some View {
         VStack(spacing: 8) {
             Text(date.weekdayShortString.uppercased())
-                .font(.system(size: 10, weight: .bold))
+                .font(.caption2.bold())
             Text(date.dayNumberString)
-                .font(.system(size: 16, weight: .bold))
+                .font(.headline.bold())
             Circle()
                 .fill(dotColor)
                 .frame(width: 6, height: 6)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .background(isToday ? AuraTheme.primaryGreen.opacity(0.16) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(isToday ? AuraTheme.subtleSurface : AuraTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(isToday ? AuraTheme.primaryGreen.opacity(0.45) : AuraTheme.borderSubtle, lineWidth: isToday ? 1.25 : 1)
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(date.longDateString), \(accessibleStatusText)")
     }

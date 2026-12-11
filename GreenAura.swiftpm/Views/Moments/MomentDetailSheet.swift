@@ -25,7 +25,7 @@ struct MomentDetailSheet: View {
                     photoComparisonSection
 
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
+                        HStack(spacing: 8) {
                             Text(moment.categoryName.uppercased())
                                 .font(.caption2.bold())
                                 .padding(.horizontal, 10)
@@ -33,11 +33,27 @@ struct MomentDetailSheet: View {
                                 .background(AuraTheme.primaryGreen.opacity(0.14))
                                 .foregroundStyle(AuraTheme.primaryGreen)
                                 .clipShape(Capsule())
+
+                            if moment.isExtraActivity {
+                                Label("Extra • Beyond Schedule", systemImage: "plus.circle.fill")
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(Color.mint.opacity(0.18))
+                                    .foregroundStyle(AuraTheme.primaryGreen)
+                                    .clipShape(Capsule())
+                            }
                             Spacer()
                         }
 
                         Text(moment.practiceName)
                             .font(.title2.bold())
+
+                        if moment.isExtraActivity {
+                            Text("Completed via Quick Wellness Activities—extra mindful effort beyond your scheduled weekly plan.")
+                                .font(.caption)
+                                .foregroundStyle(AuraTheme.primaryGreen)
+                        }
 
                         HStack(spacing: 14) {
                             Label(moment.date.longDateString, systemImage: "calendar")
@@ -66,7 +82,13 @@ struct MomentDetailSheet: View {
                         Text("How It Felt")
                             .font(.subheadline.weight(.semibold))
 
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), spacing: 8),
+                                GridItem(.flexible(), spacing: 8)
+                            ],
+                            spacing: 8
+                        ) {
                             ForEach(PredefinedReflectionTag.options(for: ageGroup)) { tag in
                                 let label = tag.label(for: ageGroup)
                                 let isSelected = selectedTagLabels.contains(label)
@@ -79,12 +101,14 @@ struct MomentDetailSheet: View {
                                 } label: {
                                     Text(label)
                                         .font(.caption.weight(.medium))
-                                        .frame(maxWidth: .infinity)
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(2)
+                                        .frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
                                         .padding(.vertical, 8)
                                         .padding(.horizontal, 10)
                                         .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
                                         .foregroundStyle(isSelected ? .white : .primary)
-                                        .clipShape(Capsule())
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -141,6 +165,7 @@ struct MomentDetailSheet: View {
                     }
                 }
                 .padding()
+                .auraAdaptiveContainer(maxWidth: 680)
             }
             .background(AuraTheme.background.ignoresSafeArea())
             .navigationTitle("Moment Details")

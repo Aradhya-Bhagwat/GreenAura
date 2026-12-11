@@ -22,6 +22,12 @@ enum DateFormatting {
         return formatter
     }()
 
+    static let weekdayFull: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEEE"
+        return formatter
+    }()
+
     static let dayNumber: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "dd"
@@ -46,6 +52,10 @@ extension Date {
 
     var weekdayShortString: String {
         DateFormatting.weekdayShort.string(from: self)
+    }
+
+    var weekdayFullString: String {
+        DateFormatting.weekdayFull.string(from: self)
     }
 
     var dayNumberString: String {

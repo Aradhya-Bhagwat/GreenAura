@@ -70,3 +70,55 @@ enum AuraTheme {
     static let cardCornerRadius: CGFloat = 18
     static let buttonCornerRadius: CGFloat = 24
 }
+
+/// Centers content cleanly on iPad and wide screens while staying fluid on iPhone and compact split-screen layouts.
+private struct AuraAdaptiveContainerModifier: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    let maxWidth: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: horizontalSizeClass == .regular ? maxWidth : .infinity)
+            .frame(maxWidth: .infinity, alignment: .center)
+    }
+}
+
+/// Displays GreenAura's portrait botanical illustrations crisply edge-to-edge without blurry borders or head cropping.
+struct PracticeArtworkView: View {
+    let imageName: String
+    var width: CGFloat? = nil
+    var height: CGFloat = 220
+    var cornerRadius: CGFloat = 20
+
+    var body: some View {
+        Image(imageName)
+            .resizable()
+            .scaledToFill()
+            .frame(width: width, height: height)
+            .frame(maxWidth: width == nil ? .infinity : width)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(AuraTheme.borderSubtle, lineWidth: 1)
+            )
+    }
+}
+
+extension View {
+    /// Constrains width symmetrically on regular-width layouts (iPad / landscape) while staying responsive on iPhone.
+    func auraAdaptiveContainer(maxWidth: CGFloat = 680) -> some View {
+        modifier(AuraAdaptiveContainerModifier(maxWidth: maxWidth))
+    }
+
+    /// Standard symmetrical GreenAura card styling.
+    func auraCardStyle(cornerRadius: CGFloat = AuraTheme.cardCornerRadius, fill: Color = AuraTheme.cardBackground) -> some View {
+        self
+            .background(fill)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(AuraTheme.borderSubtle, lineWidth: 1)
+            )
+    }
+}

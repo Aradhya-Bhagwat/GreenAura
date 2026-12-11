@@ -154,13 +154,18 @@ final class DashboardViewModel {
         let eligible = AgeSafetyPolicy.eligiblePractices(for: ageGroup)
         let quickDescriptions: [Int: (title: String, subtitle: String, icon: String)] = [
             1: ("Guided Calm", "Heartfulness", "heart.circle.fill"),
+            6: ("Kind Memory", "Mindfulness", "sparkles"),
             2: ("Nature Pause", "Bio-Dialogue", "leaf.circle.fill"),
             3: ("Sound Relax", "Brahmari", "waveform.circle.fill"),
             5: ("Mindful Break", "Anulom Vilom", "lungs.fill"),
             4: ("Energy Breath", "Kapalbhati", "sun.max.fill")
         ]
 
-        for practice in eligible {
+        let orderedEligible = [1, 6, 2, 3, 5, 4].compactMap { id in
+            eligible.first(where: { $0.id == id })
+        }
+
+        for practice in orderedEligible {
             if let meta = quickDescriptions[practice.id] {
                 actions.append(
                     QuickWellnessAction(
@@ -177,11 +182,18 @@ final class DashboardViewModel {
     }
 
     func nextUpcomingRoutine(from routines: [ScheduledRoutine], now: Date = Date()) -> ScheduledRoutine? {
-        let todayKey = now.dayKey
-        let activePendingToday = routines.filter { routine in
-            routine.isScheduled(on: now) && !routine.attendedDateKeys.contains(todayKey)
+        if let pendingToday = routines.first(where: { $0.canStart(on: now) }) {
+            return pendingToday
         }
-        return activePendingToday.first ?? routines.first(where: \.isActive)
+
+        let upcomingSorted = routines
+            .compactMap { routine -> (routine: ScheduledRoutine, nextDate: Date)? in
+                guard let nextDate = routine.nextScheduledDate(from: now) else { return nil }
+                return (routine, nextDate)
+            }
+            .sorted { $0.nextDate < $1.nextDate }
+
+        return upcomingSorted.first?.routine ?? routines.first(where: \.isActive)
     }
 
     func weeklyProgressSummary(
@@ -208,7 +220,7 @@ final class DashboardViewModel {
         }
 
         let completedThisWeek = records.filter { record in
-            record.completed && weekKeys.contains(record.startedAt.dayKey)
+            record.completed && !record.isExtraActivity && weekKeys.contains(record.startedAt.dayKey)
         }
         let totalMinutes = completedThisWeek.reduce(0) { $0 + max(1, $1.actualDurationSeconds / 60) }
 
@@ -225,12 +237,26 @@ final class DashboardViewModel {
         )
     }
 
+    func hasCompletedTodayRecommendationOrPlan(
+        routines: [ScheduledRoutine],
+        records: [SessionRecord],
+        now: Date = Date()
+    ) -> Bool {
+        let todayKey = now.dayKey
+        if routines.contains(where: { $0.isScheduled(on: now) && $0.attendedDateKeys.contains(todayKey) }) {
+            return true
+        }
+        return records.contains { record in
+            record.completed && !record.isExtraActivity && record.startedAt.dayKey == todayKey
+        }
+    }
+
     func insightsSummary(
         from records: [SessionRecord],
         ageGroup: AgeGroup,
         now: Date = Date()
     ) -> WellnessInsightsSummary {
-        let completed = records.filter(\.completed)
+        let completed = records.filter { $0.completed && !$0.isExtraActivity }
         let totalMinutes = completed.reduce(0) { $0 + max(1, $1.actualDurationSeconds / 60) }
 
         let weekKeys = Set(fetchCurrentWeek(from: now).map(\.dayKey))
@@ -310,7 +336,8 @@ final class DashboardViewModel {
         routines: [ScheduledRoutine],
         records: [SessionRecord] = [],
         referenceDate: Date,
-        includingRoutineID: UUID? = nil
+        includingRoutineID: UUID? = nil,
+        includingUnlinkedPracticeID: Int? = nil
     ) -> Double {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: referenceDate)
@@ -318,6 +345,7 @@ final class DashboardViewModel {
 
         var totalScheduledCount = 0
         var totalAttendedCount = 0
+        var matchedRoutineForPractice = false
 
         for date in weekDates {
             let isToday = calendar.isDate(date, inSameDayAs: today)
@@ -326,8 +354,19 @@ final class DashboardViewModel {
                 if routine.status(for: date, now: referenceDate) != nil {
                     totalScheduledCount += 1
                     let wasAttended = routine.attendedDateKeys.contains(key)
-                    let isTargetMatch = (includingRoutineID != nil && isToday && routine.id == includingRoutineID)
-                    if wasAttended || isTargetMatch {
+                    let isDirectRoutineMatch = (includingRoutineID != nil && isToday && routine.id == includingRoutineID)
+                    let isPracticeRoutineMatch = (
+                        includingRoutineID == nil &&
+                        includingUnlinkedPracticeID != nil &&
+                        isToday &&
+                        !wasAttended &&
+                        !matchedRoutineForPractice &&
+                        routine.practiceId == includingUnlinkedPracticeID
+                    )
+                    if isPracticeRoutineMatch {
+                        matchedRoutineForPractice = true
+                    }
+                    if wasAttended || isDirectRoutineMatch || isPracticeRoutineMatch {
                         totalAttendedCount += 1
                     }
                 }
@@ -338,11 +377,41 @@ final class DashboardViewModel {
             return min(1.0, Double(totalAttendedCount) / Double(totalScheduledCount))
         }
 
-        // If user has no scheduled routines yet, reflect actual unscheduled weekly activity honestly (up to 5/week).
+        // If user has no scheduled routines yet, reflect actual unscheduled core weekly activity honestly (up to 5/week).
         let weekKeys = Set(weekDates.map(\.dayKey))
-        let completedThisWeek = records.filter { $0.completed && weekKeys.contains($0.startedAt.dayKey) }.count
+        var completedThisWeek = records.filter { $0.completed && !$0.isExtraActivity && weekKeys.contains($0.startedAt.dayKey) }.count
+        if includingRoutineID != nil || includingUnlinkedPracticeID != nil {
+            completedThisWeek += 1
+        }
         guard completedThisWeek > 0 else { return 0 }
         return min(1.0, Double(completedThisWeek) / 5.0)
+    }
+
+    /// Returns the matching pending scheduled routine for today if the user launched a practice from outside the Weekly Plan list.
+    func matchingPendingTodayRoutine(
+        forPracticeID practiceID: Int?,
+        routines: [ScheduledRoutine],
+        now: Date = Date()
+    ) -> ScheduledRoutine? {
+        guard let practiceID else { return nil }
+        let todayKey = now.dayKey
+        return routines.first { routine in
+            routine.practiceId == practiceID &&
+            routine.status(for: now, now: now) != nil &&
+            !routine.attendedDateKeys.contains(todayKey)
+        }
+    }
+
+    /// Denominator used for the 1/N weekly aura glow calculation (scheduled weekly count, defaulting to 5 when no plan is set).
+    func auraTotalSteps(routines: [ScheduledRoutine], referenceDate: Date = Date()) -> Int {
+        let weekDates = fetchCurrentWeek(from: referenceDate)
+        var scheduledCount = 0
+        for date in weekDates {
+            for routine in routines where routine.status(for: date, now: referenceDate) != nil {
+                scheduledCount += 1
+            }
+        }
+        return scheduledCount > 0 ? scheduledCount : 5
     }
 
     func auraMotivation(for progress: WeeklyProgressSummary, ageGroup: AgeGroup) -> String {

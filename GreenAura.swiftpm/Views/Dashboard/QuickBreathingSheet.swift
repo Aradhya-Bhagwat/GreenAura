@@ -1,8 +1,10 @@
+import SwiftData
 import SwiftUI
 
 @MainActor
 struct QuickBreathingSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let ageGroup: AgeGroup
@@ -11,6 +13,8 @@ struct QuickBreathingSheet: View {
     @State private var remainingSeconds: Int = 60
     @State private var isInhalePhase: Bool = true
     @State private var isCompleted: Bool = false
+    @State private var didSaveExtraMoment: Bool = false
+    @State private var sessionStart = Date()
     @State private var timerTask: Task<Void, Never>?
 
     private var disableMotion: Bool {
@@ -75,7 +79,12 @@ struct QuickBreathingSheet: View {
                         Text("Take that calm feeling back into your day.")
                             .font(.subheadline)
                             .foregroundStyle(.white.opacity(0.75))
+                        Text("Saved to Moments as an extra pause beyond your schedule.")
+                            .font(.caption)
+                            .foregroundStyle(.mint.opacity(0.9))
+                            .multilineTextAlignment(.center)
                     }
+                    .padding(.horizontal, 24)
                 } else {
                     Text(isInhalePhase ? "Breathe In Slowly..." : "Breathe Out Gently...")
                         .font(.title2.weight(.semibold))
@@ -115,6 +124,7 @@ struct QuickBreathingSheet: View {
     }
 
     private func startQuickBreath() {
+        sessionStart = Date()
         timerTask?.cancel()
         timerTask = Task { @MainActor in
             var phaseElapsed = 0
@@ -129,7 +139,40 @@ struct QuickBreathingSheet: View {
                 }
             }
             guard !Task.isCancelled else { return }
+            saveExtraQuickMoment()
             isCompleted = true
         }
+    }
+
+    private func saveExtraQuickMoment() {
+        guard !didSaveExtraMoment else { return }
+        didSaveExtraMoment = true
+        let now = Date()
+        let title = ageGroup == .child ? "Extra: 1-Min Belly Breath" : "Extra: 1-Min Quick Breath"
+
+        let record = SessionRecord(
+            practiceId: 0,
+            practiceName: "1-Minute Quick Breath",
+            startedAt: sessionStart,
+            endedAt: now,
+            plannedDurationSeconds: 60,
+            actualDurationSeconds: 60,
+            completed: true,
+            isExtraActivity: true
+        )
+        let moment = MomentEntry(
+            title: title,
+            practiceId: 0,
+            practiceName: "1-Minute Quick Breath",
+            date: now,
+            startTimeText: sessionStart.shortTimeString,
+            endTimeText: now.shortTimeString,
+            durationMinutes: 1,
+            predefinedReflections: ["Extra activity beyond schedule"],
+            isExtraActivity: true
+        )
+        modelContext.insert(record)
+        modelContext.insert(moment)
+        try? modelContext.save()
     }
 }

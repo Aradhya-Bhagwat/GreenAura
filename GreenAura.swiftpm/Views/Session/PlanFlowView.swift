@@ -17,10 +17,15 @@ struct PlanFlowView: View {
     @State private var validationError: String?
 
     private let days = ["S", "M", "T", "W", "T", "F", "S"]
+    private let fullDayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     private var ageGroup: AgeGroup { profiles.first?.ageGroup ?? .adult }
 
     private var eligiblePractices: [Practice] {
-        allPractices.filter { !(ageGroup == .child && $0.requiresTeenOrAdult) }
+        AgeSafetyPolicy.eligiblePractices(for: ageGroup)
+    }
+
+    private var allowedDurations: [Int] {
+        AgeSafetyPolicy.allowedDurations(for: ageGroup)
     }
 
     var body: some View {
@@ -51,7 +56,7 @@ struct PlanFlowView: View {
 
                         LabeledContent("Duration") {
                             Picker("Duration", selection: $durationMinutes) {
-                                ForEach([3, 5, 10, 15, 20], id: \.self) { mins in
+                                ForEach(allowedDurations, id: \.self) { mins in
                                     Text("\(mins) min").tag(mins)
                                 }
                             }
@@ -98,14 +103,15 @@ struct PlanFlowView: View {
                                             validationError = nil
                                         } label: {
                                             Text(days[index - 1])
-                                                .font(.system(size: 14, weight: .bold))
+                                                .font(.subheadline.bold())
                                                 .frame(width: 36, height: 36)
                                                 .background(isSelected ? AuraTheme.primaryGreen : AuraTheme.subtleSurface)
                                                 .foregroundStyle(isSelected ? .white : .primary)
                                                 .clipShape(Circle())
                                         }
                                         .buttonStyle(.plain)
-                                        .accessibilityLabel("Repeat weekday \(index)")
+                                        .accessibilityLabel(fullDayNames[index - 1])
+                                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                                     }
                                 }
                             }
@@ -136,6 +142,7 @@ struct PlanFlowView: View {
                     }
                 }
                 .padding()
+                .auraAdaptiveContainer(maxWidth: 660)
             }
             .background(AuraTheme.background.ignoresSafeArea())
             .navigationTitle("Plan Your Flow")
@@ -149,6 +156,9 @@ struct PlanFlowView: View {
         .onAppear {
             if let first = eligiblePractices.first {
                 selectedPractice = first
+            }
+            if !allowedDurations.contains(durationMinutes), let firstDuration = allowedDurations.first {
+                durationMinutes = firstDuration
             }
         }
     }

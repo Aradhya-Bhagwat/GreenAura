@@ -6,12 +6,17 @@ struct QuestionnaireFlowView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(NotificationManager.self) private var notificationManager
+
+    @Query(sort: \ScheduledRoutine.scheduledDate) private var existingRoutines: [ScheduledRoutine]
+    @Query(sort: \SessionRecord.startedAt, order: .reverse) private var sessionRecords: [SessionRecord]
 
     let profile: UserProfile
     let existingSnapshot: QuestionnaireSnapshot?
     var isPresentedAsSheet: Bool = false
 
     @State private var viewModel: QuestionnaireViewModel
+    @State private var dashboardHelper = DashboardViewModel()
 
     init(
         profile: UserProfile,
@@ -86,6 +91,7 @@ struct QuestionnaireFlowView: View {
             .padding(.horizontal, 24)
             .padding(.top, 14)
             .padding(.bottom, 10)
+            .auraAdaptiveContainer(maxWidth: 680)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -113,6 +119,7 @@ struct QuestionnaireFlowView: View {
                     }
                 }
                 .padding(24)
+                .auraAdaptiveContainer(maxWidth: 680)
             }
 
             // Primary Bottom CTA
@@ -121,6 +128,14 @@ struct QuestionnaireFlowView: View {
                     _ = viewModel.completeQuestionnaire(
                         profile: profile,
                         modelContext: modelContext
+                    )
+                    dashboardHelper.generateAndSaveWeeklyPlan(
+                        profile: profile,
+                        snapshot: viewModel.savedSnapshot ?? existingSnapshot,
+                        existingRoutines: existingRoutines,
+                        records: sessionRecords,
+                        modelContext: modelContext,
+                        notificationManager: notificationManager
                     )
                     if isPresentedAsSheet {
                         dismiss()
@@ -141,6 +156,7 @@ struct QuestionnaireFlowView: View {
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
+            .auraAdaptiveContainer(maxWidth: 680)
         }
         .background(AuraTheme.background.ignoresSafeArea())
     }

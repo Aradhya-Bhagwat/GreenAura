@@ -78,7 +78,7 @@ private struct InsightStatTile: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(10)
         .background(AuraTheme.subtleSurface)
         .clipShape(RoundedRectangle(cornerRadius: 12))
